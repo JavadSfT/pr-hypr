@@ -1,0 +1,1 @@
+hl.config({ general = { col = { active_border = "rgb(@active_border_hex@)", inactive_border = "rgb(@inactive_border_hex@)" } }, decoration = { rounding = @corner_radius@, active_opacity = @opacity@, inactive_opacity = @opacity@ } })

@@ -1,0 +1,2 @@
+window { background: @background@; color: @foreground@; font-family: @font_family@; font-size: @font_size@pt; }
+#entry:selected { background: @surface@; }

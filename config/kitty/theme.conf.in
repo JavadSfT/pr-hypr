@@ -1,0 +1,5 @@
+background @background@
+foreground @foreground@
+font_family @font_family@
+font_size @font_size@
+background_opacity @opacity@

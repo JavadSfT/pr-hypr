@@ -1,0 +1,7 @@
+background-color=#181818
+text-color=#eeeeee
+border-color=#505050
+border-size=2
+border-radius=4
+font=monospace 11
+default-timeout=5000

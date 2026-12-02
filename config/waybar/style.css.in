@@ -1,0 +1,5 @@
+* { font-family: @font_family@; font-size: @font_size@pt; border-radius: @corner_radius@px; }
+window#waybar { background: @background@; color: @foreground@; }
+#workspaces button { color: @muted_foreground@; }
+#workspaces button.active { color: @primary_accent@; background: @surface@; }
+#clock, #network, #pulseaudio, #tray { padding: 0 8px; }

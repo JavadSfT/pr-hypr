@@ -1,0 +1,5 @@
+* { font-family: monospace; font-size: 11pt; border-radius: 4px; }
+window#waybar { background: #181818; color: #eeeeee; }
+#workspaces button { color: #aaaaaa; }
+#workspaces button.active { color: #bbbbbb; background: #242424; }
+#clock, #network, #pulseaudio, #tray { padding: 0 8px; }

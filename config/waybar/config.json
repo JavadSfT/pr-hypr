@@ -1,0 +1,22 @@
+{
+  "layer": "top",
+  "position": "top",
+  "height": 28,
+  "modules-left": [
+    "hyprland/workspaces"
+  ],
+  "modules-right": [
+    "network",
+    "pulseaudio",
+    "clock",
+    "tray"
+  ],
+  "clock": {
+    "format": "{:%a %H:%M}"
+  },
+  "network": {
+    "format-wifi": "{essid}",
+    "format-ethernet": "LAN",
+    "format-disconnected": "Offline"
+  }
+}

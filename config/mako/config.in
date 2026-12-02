@@ -1,0 +1,7 @@
+background-color=@background@
+text-color=@foreground@
+border-color=@border@
+border-size=2
+border-radius=@corner_radius@
+font=@font_family@ @font_size@
+default-timeout=5000
