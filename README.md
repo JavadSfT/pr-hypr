@@ -1,71 +1,76 @@
-# pr-hypr
+# Obsidian · Hyprland Desktop
 
-یک پروژهٔ شخصی برای **تفریح، یادگیری و ساختن یک محیط Hyprland با کمک AI**.
+A complete, version-controlled Arch Linux desktop with a gunmetal and cold steel design, modular Lua configuration, and a managed development workflow over SSH.
 
-اینجا کم‌کم کانفیگ دسکتاپ خودم را می‌سازم و هم‌زمان دربارهٔ لینوکس، Lua، اسکریپت‌نویسی و خودکارسازی یاد می‌گیرم. از AI برای نوشتن کانفیگ‌ها، ساختن ابزارها و پیدا کردن ایرادها کمک می‌گیرم و نتیجه را با تست و اجرای واقعی بررسی می‌کنم.
+![Obsidian gunmetal wallpaper](assets/wallpapers/gunmetal.png)
 
-روش کار فعلی ساده است: فایل‌ها را روی Ubuntu ویرایش می‌کنم؛ تغییرات از طریق SSH به یک ماشین Arch Linux منتقل می‌شوند و بخش‌های مربوط به دسکتاپ دوباره بارگذاری می‌شوند. فعلاً محیط آزمایش یک ماشین مجازی است.
+## Desktop
 
-## چه چیزهایی دارد؟
+- Floating Waybar panel with persistent workspaces, clock, system metrics, audio, network, tray and session controls.
+- Original architectural wallpaper, coordinated launcher, notifications, terminal palette and lock screen.
+- Shared semantic theme tokens; component-specific output is generated deterministically.
+- Conservative VM profile and a separate workstation profile with subtle compositor effects.
+- Explicit application shortcuts, screenshot capture and a confirmation-based power menu.
 
-- کانفیگ ماژولار Hyprland با Lua، همراه با Waybar، Kitty، Wofi، Mako و ابزارهای Hypr.
-- پروفایل جدا برای ماشین مجازی و ورک‌استیشن.
-- watcher برای انتقال خودکار تغییرات، اعتبارسنجی، بکاپ و reload.
-- رنگ‌ها و تنظیمات ظاهری مشترک، با تولید خودکار خروجی‌های موردنیاز.
-- فهرست بسته‌های Arch، تست‌های محلی و مهارت‌های پروژه برای Codex.
+## Requirements
 
-## شروع سریع
+The development host uses Bash, Python 3, Git, OpenSSH, rsync, inotify-tools and Make. Lua 5.3+ is needed when regenerating framework Lua sources. ShellCheck and shfmt support local checks.
 
-روی Ubuntu ابزارهای توسعه را نصب کن:
+The target runs **Arch Linux and Hyprland 0.57.x**. Install the declared desktop packages using the [installation guide](docs/installation.md). No packages, system services, display managers or GPU settings are changed by the development watcher.
 
-```bash
-sudo apt update
-sudo apt install bash git openssh-client rsync inotify-tools make python3 lua5.4 shellcheck shfmt
-```
+## Development
 
-مقصد باید Arch Linux با SSH، Python، rsync و بسته‌های دسکتاپ باشد. آماده‌سازی مقصد و نصب بسته‌ها در [راهنمای نصب](docs/installation.md) توضیح داده شده است. کانفیگ فعلی برای **Hyprland 0.57.x** تنظیم شده؛ جزئیات در [راهنمای سازگاری](docs/compatibility.md) آمده است.
-
-تنظیمات اتصال را بساز:
+Keep connection settings in the ignored `.env`. See [configuration](docs/configuration.md) for the available fields.
 
 ```bash
-cp .env.example .env
+make deploy   # Apply once with interactive SSH
+make dev      # Apply and watch for changes
+make display  # Inspect the guest resolution and available modes
 ```
 
-در `.env` مقادیر `SSH_HOST`، `SSH_USER` و در صورت نیاز `SSH_PORT` را وارد کن. سپس:
+The watcher authenticates once, validates the configuration, stages files, creates a backup, applies only managed paths, and activates the affected desktop components. It performs an initial reconciliation and watches subsequent changes. Missing Waybar, Mako and Hyprpaper processes are started in the selected graphical session, including when files are already current. Stop with Ctrl+C.
 
-```bash
-./dev.sh
-```
+An active Hyprland session is required for visual activation. When there is no session, files can deploy but runtime activation is reported as skipped. Multiple sessions require an explicit INSTANCE in local settings. No SSH password is saved. `.env` and screenshots are excluded from Git.
 
-اسکریپت در صورت نیاز یک‌بار رمز SSH را می‌پرسد، همگام‌سازی اولیه را انجام می‌دهد و بعد منتظر تغییر فایل‌ها می‌ماند. برای توقف `Ctrl+C` بزن. `make dev` هم همین کار را انجام می‌دهد.
+For a fullscreen VirtualBox guest, see [display troubleshooting](docs/troubleshooting.md#virtualbox-display-size).
 
-`.env` شخصی است و وارد Git نمی‌شود. رمز در آن ذخیره نمی‌شود؛ فایل نمونهٔ قابل اشتراک `.env.example` است.
+## Configuration
 
-## کدام فایل‌ها را تغییر بدهم؟
-
-| مسیر | کاربرد |
+| Path | Responsibility |
 |---|---|
-| `config/hypr/` | تنظیمات اصلی Hyprland و ماژول‌های Lua |
-| `config/` | تنظیمات بقیهٔ اجزای دسکتاپ |
-| `themes/default/theme.conf` | رنگ‌ها، فونت و مقادیر مشترک تم |
-| `profiles/` | تفاوت‌های VM و ورک‌استیشن |
-| `packages/` | بسته‌های رسمی و اختیاری AUR |
-| `scripts/` و `tests/` | ابزارهای پروژه و تست‌های آن‌ها |
+| `config/hypr/` | Compositor modules, bindings and desktop actions |
+| `config/` | Waybar, Kitty, Wofi, Mako and Hypr ecosystem settings |
+| `themes/default/theme.conf` | Shared Obsidian palette, typography and shape tokens |
+| `assets/wallpapers/` | Original bundled wallpaper |
+| `profiles/` | VM and workstation overrides |
+| `packages/` | Official and optional AUR manifests |
 
-Hyprland فایل‌های Lua را مستقیم می‌خواند. برای Hyprpaper، Hypridle و Hyprlock، فایل‌های Lua پروژه منبع تنظیمات هستند و خروجی `.conf` سازگار تولید می‌کنند. این خروجی‌ها را مستقیم ویرایش نکن. [توضیح جریان Lua](docs/lua-configuration.md)
+Hyprland consumes Lua directly. Framework Lua sources for Hyprpaper, Hypridle and Hyprlock generate native `.conf` files for those programs. Edit source files rather than generated output; the watcher regenerates stale output before deployment. See [Lua configuration](docs/lua-configuration.md) and [design](docs/design.md).
 
-watcher خروجی‌های قدیمی را پیش از انتقال بازتولید می‌کند. برای تولید و بررسی دستی:
+## Keybindings
+
+| Shortcut | Action |
+|---|---|
+| Super+Return | Terminal |
+| Super+D / Super+Space | Application launcher |
+| Super+E | File manager |
+| Super+Q | Close focused window |
+| Super+1–9 | Select workspace |
+| Super+Shift+1–9 | Move focused window |
+| Super+Escape | Session and power menu |
+| Super+L | Lock explicitly |
+| Print | Save and copy a screenshot |
+
+## Validation and recovery
 
 ```bash
-make generate
 make check
 make test
+make lint
+make format-check
+make help
 ```
 
-با `make help` می‌توانی بقیهٔ دستورها، از جمله وضعیت مقصد، بکاپ و بازگردانی را ببینی. برای مشکل در اتصال یا دسکتاپ، [راهنمای رفع اشکال و بازیابی](docs/troubleshooting.md) را بخوان.
+Managed deployments retain preimages and a recovery journal. Read [troubleshooting](docs/troubleshooting.md) for SSH/TTY restoration, [security](docs/security.md) for ownership boundaries, and [compatibility](docs/compatibility.md) for verified versions and remaining limits. Manual remote commands use standard SSH authentication; key-based access can be configured through the installation guide.
 
-## وضعیت پروژه
-
-پروژه هنوز در مرحلهٔ پایه‌سازی و تجربه‌کردن است. همگام‌سازی واقعی، بکاپ، تغییر فایل و reload روی یک VM با Hyprland 0.57.2 آزمایش شده‌اند. بررسی ظاهر همهٔ اجزا و استفاده روی سخت‌افزار واقعی هنوز ادامه دارد.
-
-فعلاً تمرکز روی یک محیط ساده و قابل فهم است؛ طراحی ظاهری کامل، تجربهٔ دسکتاپ و مهاجرت به ورک‌استیشن مراحل بعدی هستند. مسیر ادامهٔ کار در [نقشهٔ راه](docs/roadmap.md) آمده است. مجوز پروژه هنوز انتخاب نشده است.
+The installer supports VM/workstation profiles, dry-run, configuration-only installation and explicitly approved package upgrades. AUR packages are optional and require review. License selection remains pending the owner.

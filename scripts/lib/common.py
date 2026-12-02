@@ -47,7 +47,7 @@ def target(name, root=ROOT):
     path = root / '.env' if name is None else root / 'targets' / (name + '.conf')
     if name is not None and not path.exists() and not path.is_symlink():
         path = root / '.env'
-    require(path.is_file() and not path.is_symlink(), f'Missing local target settings: {path}; copy .env.example to .env or configure targets/<name>.conf')
+    require(path.is_file() and not path.is_symlink(), f'Missing local target settings: {path}; see docs/configuration.md')
     allowed = {'TARGET_NAME', 'SSH_HOST', 'SSH_PORT', 'SSH_USER', 'SSH_IDENTITY', 'PROFILE', 'STAGING_DIR', 'INSTANCE', 'RETAIN_BACKUPS', 'VM_DISPLAY_MODE'}
     d = dict(SSH_PORT='22', SSH_USER='', SSH_IDENTITY='', PROFILE='vm', STAGING_DIR='staging', INSTANCE='', RETAIN_BACKUPS='10', VM_DISPLAY_MODE='')
     seen = set()

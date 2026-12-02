@@ -1,6 +1,6 @@
 # Project instructions
 
-Hyprland Personal Desktop Framework builds an Ubuntu-edited, Arch-targeted desktop through managed SSH/rsync deployment. Phase 01 is infrastructure and a neutral baseline; visual design, custom shells and hardware migration belong to later phases.
+Hyprland Personal Desktop Framework builds an Ubuntu-edited, Arch-targeted desktop through managed SSH/rsync deployment. The repository now includes the Obsidian visual theme as well as deployment infrastructure. Preserve the coordinated design and conservative VM behavior. Custom shell frameworks and hardware migration require separate scope.
 
 ## Working map
 
@@ -10,7 +10,7 @@ Hyprland Personal Desktop Framework builds an Ubuntu-edited, Arch-targeted deskt
 - `scripts/lib/common.py`: parsing, registry, manifest generation.
 - `scripts/deploy/target_agent.py`: confined remote transactions, backup journal and runtime routing.
 - `scripts/framework.py`: CLI, SSH/rsync orchestration, diagnostics, watcher and installer.
-- `.env.example` / ignored `.env`: default local connection settings, safely parsed as literal data. `targets/example.conf` documents optional named targets; real target files are ignored.
+- Ignored `.env`: default local connection settings, safely parsed as literal data. `targets/example.conf` documents optional named targets; real target files are ignored.
 - `tests/`: standard-library tests with temporary homes and mocked component commands.
 - `docs/`: architecture, compatibility, bootstrap, recovery and operational limitations.
 
@@ -43,4 +43,4 @@ Use strict Bash with quoted arguments, arrays where useful, four-space indentati
 
 Normal workflow: edit, `make theme` if tokens/templates changed, `make check test`, `make plan TARGET=alias`, then authorized `make sync` or `make dev`. All target state lives under the user's XDG state directory, within HOME. Configuration destinations are confined to `~/.config`. Multi-file transactions are journaled, not globally atomic. See `docs/architecture.md` before changing recovery behavior.
 
-Commands: `make help doctor check test lint format-check targets status dev sync plan reload backups rollback logs screenshot install-plan install theme generate`. `COMPONENT`, `TARGET`, `PROFILE`, `BACKUP`, `DEBOUNCE` select behavior; target-file profiles govern remote deployment. Screenshots require an explicit request. Document new commands, compatibility assumptions, skipped runtime checks and failure/recovery behavior. Keep the root README concise and in Persian, describing the personal learning/AI-assisted purpose; detailed technical guides under docs/ remain in English.
+Commands: `make help doctor check test lint format-check targets status display dev deploy sync plan reload backups rollback logs screenshot install-plan install theme generate`. `COMPONENT`, `TARGET`, `PROFILE`, `BACKUP`, `DEBOUNCE` select behavior; target-file profiles govern remote deployment. Screenshots require an explicit request. Document new commands, compatibility assumptions, skipped runtime checks and failure/recovery behavior. All repository documentation, configuration comments and UI text must be professional English. Keep the root README concise and operational; detailed guides belong under docs/.

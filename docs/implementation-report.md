@@ -14,7 +14,7 @@ Waybar's native `config` entrypoint was added to include the existing managed JS
 
 ## Private environment follow-up
 
-Default connection values were moved into ignored `.env` (0600), with only placeholder `.env.example` eligible for version control. The watcher and remote CLI resolve the default target from `.env` without shell evaluation; explicitly selected named target files retain precedence. Git ignore/tracked-file exclusion, migration, literal parsing, target selection and wrapper behavior were checked. Passwords remain interactive. This local configuration change made no remote modifications.
+Default connection values were moved into ignored `.env` (0600), with a tracked placeholder at the time. The placeholder was later removed in favor of `targets/example.conf`. The watcher and remote CLI resolve the default target from `.env` without shell evaluation; explicitly selected named target files retain precedence. Git ignore/tracked-file exclusion, migration, literal parsing, target selection and wrapper behavior were checked. Passwords remain interactive. This local configuration change made no remote modifications.
 
 ## 1. Architecture summary
 
@@ -253,7 +253,6 @@ Rollback restores files without requiring a GUI. Its runtime reload can still fa
 │       └── theme-development/
 │           └── SKILL.md
 ├── .editorconfig
-├── .env.example
 ├── .gitignore
 ├── .shellcheckrc
 ├── AGENTS.md

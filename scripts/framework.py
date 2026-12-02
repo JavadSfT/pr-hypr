@@ -185,7 +185,7 @@ def doctor(name):
     if name or (ROOT / '.env').exists():
         output(remote(target(name), 'status', packages=packages(ROOT / 'packages/pacman/desktop.txt')))
     else:
-        print('Target not configured/selected; SSH checks skipped. Copy .env.example to .env or select a local target.')
+        print('Target not configured/selected; SSH checks skipped. Create .env or select a local target.')
     require(not failures, 'Missing prerequisites: ' + ', '.join(failures))
 
 
@@ -382,7 +382,7 @@ def main():
         names = {p.stem for p in (ROOT / 'targets').glob('*.conf') if p.name != 'example.conf'}
         if (ROOT / '.env').exists():
             names.add(target(None)['TARGET_NAME'])
-        print('\n'.join(sorted(names)) or 'No local targets; copy .env.example to .env')
+        print('\n'.join(sorted(names)) or 'No local targets; see docs/configuration.md')
     else:
         t = target(args.target)
         if args.action in ('sync', 'plan', 'dev', 'display'):
