@@ -1,0 +1,78 @@
+import argparse
+import importlib.util
+import os
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+ROOT=Path(__file__).resolve().parents[2]
+spec=importlib.util.spec_from_file_location('install_cli',ROOT/'scripts/framework.py')
+f=importlib.util.module_from_spec(spec);spec.loader.exec_module(f)
+
+
+class InstallerTests(unittest.TestCase):
+    def setUp(self):
+        self.temp=tempfile.TemporaryDirectory();self.addCleanup(self.temp.cleanup)
+        self.base=Path(self.temp.name)
+        agent=self.base/'fake_agent.py'
+        agent.write_text('from pathlib import Path\nclass Worker:\n def dispatch(self,request): return {"stage":"staging/mock", "path":'+repr(str(self.base/'stage'))+'}\n def apply(self,request): return {"messages":["test only"]}\n')
+        (self.base/'stage').mkdir()
+        original=Path.read_text
+        def read(path,*args,**kw):
+            if str(path)=='/etc/os-release': return 'ID=arch\n'
+            return original(path,*args,**kw)
+        self.addCleanup(patch.stopall)
+        patch.object(f,'check').start()
+        patch.object(f,'output').start()
+        patch.object(f,'AGENT',agent).start()
+        patch.object(f.os,'getuid',return_value=1000).start()
+        patch.object(Path,'read_text',read).start()
+        self.commands=patch.object(f,'command').start()
+        self.args=argparse.Namespace(profile='vm',with_apps=False,with_development=False,with_aur=False,aur_helper=None,dry_run=False,config_only=False,approve_upgrade=True,retain=10)
+
+    def test_pacman_plan_and_full_upgrade_only(self):
+        f.install(self.args)
+        calls=[c.args[0] for c in self.commands.call_args_list]
+        self.assertEqual(calls[0][:2],['pacman','-Si'])
+        self.assertEqual(calls[1][:4],['sudo','pacman','-Syu','--needed'])
+        self.assertTrue(all('--noconfirm' not in args and '-Sy' not in args for args in calls))
+
+    def test_explicit_upgrade_approval_required(self):
+        self.args.approve_upgrade=False
+        with self.assertRaises(ValueError):f.install(self.args)
+        self.commands.assert_not_called()
+
+    def test_config_only_never_calls_package_manager(self):
+        self.args.config_only=True
+        f.install(self.args)
+        self.commands.assert_not_called()
+
+    def test_aur_is_opt_in_and_helper_is_selected(self):
+        self.args.with_apps=True
+        f.install(self.args)
+        self.assertEqual(self.commands.call_count,2)
+        self.commands.reset_mock()
+        self.args.with_aur=True;self.args.aur_helper='paru'
+        with patch.object(f.shutil,'which',return_value='/usr/bin/paru'):
+            f.install(self.args)
+        last=self.commands.call_args_list[-1].args[0]
+        self.assertEqual(last[:3],['paru','-S','--needed'])
+        self.assertIn('spotify',last)
+
+    def test_missing_aur_helper_fails_before_upgrading(self):
+        self.args.with_apps=True;self.args.with_aur=True;self.args.aur_helper='paru'
+        with patch.object(f.shutil,'which',return_value=None):
+            with self.assertRaises(ValueError):f.install(self.args)
+        self.commands.assert_not_called()
+
+    def test_package_failure_stops_before_config_install(self):
+        self.commands.side_effect=OSError('repository unreachable')
+        with self.assertRaises(OSError):f.install(self.args)
+        self.assertEqual(list((self.base/'stage').iterdir()),[])
+
+    def test_root_install_refused(self):
+        with patch.object(f.os,'getuid',return_value=0):
+            with self.assertRaises(ValueError):f.install(self.args)
+        self.commands.assert_not_called()
