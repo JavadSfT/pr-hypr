@@ -1,10 +1,11 @@
 .DEFAULT_GOAL := help
 PROFILE ?= workstation
 DEBOUNCE ?= 0.4
+DEV_FLAGS ?=
 BACKUP ?= latest
 export TARGET COMPONENT PROFILE BACKUP DEBOUNCE
 CLI := ./scripts/dev/framework.sh
-.PHONY: help doctor check test lint format-check targets status display dev deploy sync plan reload backups rollback logs screenshot install-plan install theme generate
+.PHONY: help doctor check test lint format-check targets status display dev deploy sync plan reload backups rollback logs screenshot install-plan install theme generate preview
 help: ## Show commands and descriptions
 	@awk 'BEGIN {FS = ":.*## "} /^[a-z-]+:.*## / {printf "%-16s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 doctor: ## Diagnose host tools, permissions and selected target (read-only)
@@ -24,7 +25,7 @@ status: ## Inspect target deployment, versions, processes and session
 display: ## Inspect guest resolution and available modes with interactive SSH
 	@$(CLI) display --interactive
 dev: ## Interactive initial sync and watcher; reads local .env by default
-	@./dev.sh
+	@./dev.sh $(DEV_FLAGS)
 deploy: ## Regenerate and deploy once with interactive SSH
 	@$(CLI) sync --interactive --generate
 sync: ## Validate, stage, back up, apply and reload changed components
@@ -48,3 +49,5 @@ install: ## Explicit Arch installation; package upgrades need approval flag
 generate: theme ## Render Lua component sources and theme templates
 theme: ## Regenerate Lua component configs and semantic theme outputs
 	@$(CLI) theme
+preview: ## Build the offline desktop theme preview
+	@$(CLI) theme preview

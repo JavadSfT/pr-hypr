@@ -5,25 +5,27 @@
     border-radius: 0;
     min-height: 0;
 }
-window#waybar { background: transparent; color: #d9dfe4; }
-window#waybar > box {
-    background: linear-gradient(to bottom, #171b1f, #0d0f11);
-    border: 1px solid #3e474f;
-    border-top-color: #30373e;
+window#waybar { background: transparent; color: #d1cdc7; }
+window#waybar .modules-left,
+window#waybar .modules-center,
+window#waybar .modules-right {
+    background: linear-gradient(to bottom, alpha(#0d0d0d, 0.94), alpha(#050505, 0.94));
+    border: 1px solid #282828;
+    border-top-color: #282828;
     border-radius: 4px;
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.28);
-    padding: 3px 8px;
+    margin: 4px 5px;
+    padding: 3px 10px;
 }
-tooltip { background: #171b1f; border: 1px solid #3e474f; border-radius: 4px; }
-tooltip label { color: #d9dfe4; padding: 8px; }
-#custom-brand { color: #aebac4; font-weight: bold; letter-spacing: 1px; padding: 0 14px 0 8px; }
-#workspaces { background: #0d0f11; border: 1px solid #30373e; border-radius: 4px; margin: 3px 0; padding: 0 3px; }
-#workspaces button { color: #9da8b2; padding: 0 7px; margin: 2px 1px; border-radius: 2px; border-bottom: 1px solid transparent; }
-#workspaces button.active { color: #d9dfe4; background: #272d33; border-bottom-color: #aebac4; }
-#workspaces button:hover { color: #d9dfe4; background: #272d33; box-shadow: none; }
-#workspaces button.urgent { color: #cf8f89; }
+tooltip { background: #0d0d0d; border: 1px solid #282828; border-radius: 4px; }
+tooltip label { color: #d1cdc7; padding: 8px; }
+#custom-brand { color: #b83a42; font-weight: bold; letter-spacing: 1px; padding: 0 14px 0 8px; }
+#workspaces { padding: 0 3px; }
+#workspaces button { color: #969696; padding: 0 7px; margin: 2px 1px; border-radius: 4px; border-bottom: 1px solid transparent; }
+#workspaces button.active { color: #d1cdc7; background: #1a1a1a; border-bottom-color: #b83a42; }
+#workspaces button:hover { color: #d1cdc7; background: #1a1a1a; box-shadow: none; }
+#workspaces button.urgent { color: #f08c96; }
 #clock { font-size: 16px; font-weight: bold; letter-spacing: 2px; padding: 0 16px; }
-#cpu, #memory, #network, #pulseaudio { color: #9da8b2; padding: 0 8px; }
-#network.disconnected, #pulseaudio.muted { color: #cf8f89; }
+#cpu, #memory, #disk, #network, #pulseaudio { color: #969696; padding: 0 8px; }
+#network.disconnected, #pulseaudio.muted { color: #f08c96; }
 #tray { padding: 0 10px; }
-#custom-power { color: #aebac4; font-size: 20px; padding: 0 10px; border-left: 1px solid #3e474f; }
+#custom-power { color: #b83a42; font-size: 20px; padding: 0 10px; border-left: 1px solid #282828; }

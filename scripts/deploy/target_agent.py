@@ -1,4 +1,5 @@
 """Self-contained remote transaction worker. Input/output JSON, no third-party modules."""
+import ast
 import base64
 import contextlib
 import configparser
@@ -90,7 +91,7 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else None
 
 
-COMPONENT_PATHS = {'hyprland': 'hypr', 'waybar': 'waybar', 'kitty': 'kitty', 'wofi': 'wofi', 'mako': 'mako', 'hyprpaper': 'hyprpaper', 'hyprlock': 'hypr', 'hypridle': 'hypr', 'environment': 'environment.d', 'gtk': 'gtk-3.0'}
+COMPONENT_PATHS = {'hyprland': 'hypr', 'waybar': 'waybar', 'kitty': 'kitty', 'wofi': 'wofi', 'mako': 'mako', 'hyprpaper': 'hyprpaper', 'hyprlock': 'hypr', 'hypridle': 'hypr', 'environment': 'environment.d', 'gtk': 'gtk-3.0', 'fastfetch': 'fastfetch', 'system-ui': 'pr-hypr/system-ui'}
 
 
 def validate_manifest(manifest):
@@ -100,13 +101,19 @@ def validate_manifest(manifest):
         rel(name)
         component = info.get('component')
         need(component in COMPONENT_PATHS and name.startswith(COMPONENT_PATHS[component] + '/'), 'Unapproved destination')
+        if component == 'fastfetch':
+            need(name == 'fastfetch/pr-hypr.json', 'Unapproved Fastfetch path')
+        if component == 'system-ui':
+            need(name in ('pr-hypr/system-ui/greetd.toml', 'pr-hypr/system-ui/pr-hypr-void.plymouth',
+                          'pr-hypr/system-ui/watermark.png', 'pr-hypr/system-ui/greetd.service.conf'),
+                 'Unapproved system UI staging path')
         if name.startswith('hypr/'):
             if component == 'hyprlock':
                 need(name == 'hypr/hyprlock.conf', 'Unapproved lock path')
             elif component == 'hypridle':
                 need(name == 'hypr/hypridle.conf', 'Unapproved idle path')
             else:
-                need(name in ('hypr/hyprland.lua', 'hypr/profile.lua') or name.startswith('hypr/modules/') or name in ('hypr/scripts/power-menu.sh', 'hypr/scripts/screenshot.sh', 'hypr/scripts/wallpaper.sh'), 'User-local path is protected')
+                need(name in ('hypr/hyprland.lua', 'hypr/profile.lua') or name.startswith('hypr/modules/') or name in ('hypr/scripts/power-menu.sh', 'hypr/scripts/screenshot.sh', 'hypr/scripts/wallpaper.sh', 'hypr/scripts/terminal-greeting.sh', 'hypr/scripts/terminal-messages.txt'), 'User-local path is protected')
         need(re.fullmatch(r'[a-f0-9]{64}', info.get('sha256', '')), 'Invalid hash')
         need(type(info.get('mode')) is int and 0 <= info['mode'] <= 0o755 and not info['mode'] & 0o022, 'Unsafe permissions')
     return manifest
@@ -123,9 +130,21 @@ def structural(name, data):
     need('\x00' not in text, f'NUL byte in configuration: {name}')
     if name == 'hyprpaper/backend':
         need(text.strip() in ('swaybg', 'hyprpaper'), 'Invalid wallpaper backend')
-    if name.endswith('.ini'):
+    if name.endswith(('.ini', '.plymouth')):
         parser = configparser.ConfigParser(interpolation=None)
         parser.read_string(text)
+    if name == 'kitty/launch_wrapper.py':
+        ast.parse(text, filename=name)
+    if name.endswith('/greetd.toml'):
+        try:
+            import tomllib
+        except ImportError:
+            pass
+        else:
+            config = tomllib.loads(text)
+            need(set(config) == {'terminal', 'default_session'}
+                 and config['default_session'].get('user') == 'greeter',
+                 'Invalid staged greetd configuration')
     if name.endswith('.json') or name == 'waybar/config':
         json.loads(text)
     if name.endswith('.jsonc'):

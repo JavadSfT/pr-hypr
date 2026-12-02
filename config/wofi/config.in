@@ -1,0 +1,9 @@
+show=drun
+width=560
+height=420
+prompt=@launcher_message@
+allow_images=true
+image_size=24
+insensitive=true
+hide_scroll=true
+term=kitty

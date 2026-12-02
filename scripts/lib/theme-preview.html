@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PR-HYPR theme preview</title>
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; padding: clamp(16px, 4vw, 56px); background: #101013; color: #eee; font: 16px system-ui, sans-serif; }
+main { max-width: 1440px; margin: auto; }
+h1 { margin: 0; font-size: clamp(26px, 4vw, 48px); font-weight: 500; letter-spacing: -.04em; }
+p { color: #c4c0bf; }
+form { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: end; margin: 24px 0; }
+label { display: grid; gap: 6px; font-size: 14px; }
+select { background: #202025; color: #fff; padding: 8px; border-radius: 4px; }
+input:focus-visible, select:focus-visible, summary:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+#screen { isolation: isolate; position: relative; overflow: hidden; width: min(100%, var(--width)); margin-inline: auto; min-height: 300px; aspect-ratio: var(--aspect); border: 1px solid #454047; border-radius: 8px; color: var(--foreground); background: var(--background) var(--wallpaper) center / cover no-repeat; font-family: var(--font_family), monospace; font-size: var(--font_size); }
+#screen[data-size="portrait"] { max-width: 360px; }
+#screen #bar { display: flex; justify-content: space-between; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--border); background: var(--surface); }
+#bar strong { border-bottom: 2px solid var(--primary_accent); }
+.panel { position: absolute; inset: 12% auto auto 50%; width: min(82%, 500px); transform: translateX(-50%); border: 1px solid var(--active_border); border-radius: var(--corner_radius); background: color-mix(in srgb, var(--surface) var(--opacity), transparent); padding: 18px; }
+.panel h2 { margin: 0 0 10px; font-size: 1.1em; }
+.panel p { color: var(--muted_foreground); }
+.panel li { margin-block: 4px; }
+ul { padding: 0; list-style: none; }
+li { padding: 6px 8px; }
+li:first-child { border-inline-start: 2px solid var(--primary_accent); background: var(--elevated_surface); }
+.panel.lock { top: 28%; text-align: center; }
+.lock time { font-size: clamp(40px, 9vw, 90px); }
+.lock .field { margin: 18px auto 0; border: 1px solid var(--secondary_accent); border-radius: var(--corner_radius); padding: 12px; max-width: 290px; }
+details { margin-top: 20px; }
+#swatches { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px; margin-top: 12px; }
+.swatch { display: flex; gap: 8px; align-items: center; font-size: 13px; overflow-wrap: anywhere; }
+.swatch i { width: 28px; height: 28px; border: 1px solid #65616a; border-radius: 3px; flex: none; }
+</style>
+<main>
+<h1>PR-HYPR theme preview</h1>
+<p>Simulated desktop components. System readings are sample values.</p>
+<form>
+<label>View <select id="view"><option value="desktop">Desktop</option><option value="boot">Boot splash</option><option value="login">Console login</option><option value="terminal">Terminal</option><option value="launcher">Launcher</option><option value="notification">Notification</option><option value="lock">Lock screen</option><option value="logout">Session menu</option></select></label>
+<label>Display <select id="display"><option value="desktop">16:9 desktop</option><option value="wide">21:9 ultrawide</option><option value="vm">4:3 VM</option><option value="portrait">9:16 portrait</option></select></label>
+<label>Motion <select id="motion"><option value="180ms">Balanced</option><option value="400ms">Cinematic</option><option value="0ms">Reduced</option></select></label>
+<label>Panel opacity <input id="opacity" type="range" min="40" max="100" step="1"></label>
+</form>
+<section id="screen" aria-label="Desktop preview">
+  <div id="bar"><span>Arch&nbsp; <strong>1</strong>&nbsp; 2&nbsp; 3</span><time>03:17</time><span>CPU 8% · LAN</span></div>
+  <article id="panel" class="panel" hidden></article>
+</section>
+<details><summary>Theme colors and typography</summary><p id="font"></p><div id="swatches"></div></details>
+</main>
+<script type="application/json" id="data">@data@</script>
+<script>
+const data = JSON.parse(document.getElementById('data').textContent);
+const get = id => document.getElementById(id);
+const view = get('view'), screen = get('screen'), panel = get('panel'), opacity = get('opacity');
+const displays = {desktop: ['16 / 9', '1200px'], wide: ['21 / 9', '1440px'], vm: ['4 / 3', '760px'], portrait: ['9 / 16', '360px']};
+const titles = {terminal: 'Terminal', launcher: 'Applications', notification: 'Connected to network', logout: 'Session', boot: 'Starting Arch Linux', login: 'Sign in'};
+function add(tag, text, parent = panel) {
+  const node = document.createElement(tag);
+  node.textContent = text;
+  parent.append(node);
+  return node;
+}
+function render() {
+  const current = data;
+  const tokens = current.tokens;
+  for (const [key, value] of Object.entries(tokens)) screen.style.setProperty('--' + key, value);
+  screen.style.setProperty('--font_family', JSON.stringify(tokens.font_family));
+  screen.style.setProperty('--font_size', (tokens.font_size + 2) + 'px');
+  screen.style.setProperty('--corner_radius', tokens.corner_radius + 'px');
+  screen.style.setProperty('--wallpaper', 'url(' + current.wallpaper + ')');
+  screen.style.setProperty('--opacity', opacity.value + '%');
+  const size = get('display').value;
+  screen.dataset.size = size;
+  screen.style.setProperty('--aspect', displays[size][0]);
+  screen.style.setProperty('--width', displays[size][1]);
+  const systemView = ['boot', 'login'].includes(view.value);
+  get('bar').style.visibility = systemView || view.value === 'lock' ? 'hidden' : 'visible';
+  if (systemView) screen.style.setProperty('--wallpaper', 'none');
+  panel.replaceChildren();
+  panel.hidden = view.value === 'desktop';
+  panel.className = view.value === 'lock' ? 'panel lock' : 'panel';
+  const phrase = current.messages[view.value];
+  if (view.value === 'lock') {
+    add('time', '03:17');
+    add('p', 'Wednesday, 2 December');
+    if (phrase) add('p', phrase);
+    add('div', 'Enter password').className = 'field';
+  } else if (view.value !== 'desktop') {
+    add('h2', titles[view.value]);
+    if (phrase) add('p', phrase);
+    if (view.value === 'terminal') add('code', '$ ls');
+    if (view.value === 'login') add('div', 'Username');
+    if (view.value === 'boot') add('div', 'Press Esc for boot messages');
+    if (view.value === 'launcher' || view.value === 'logout') {
+      const list = add('ul', '');
+      for (const entry of view.value === 'launcher' ? ['Terminal', 'Files', 'Web Browser'] : ['Cancel', 'Lock', 'Log out', 'Reboot', 'Power off']) add('li', entry, list);
+    }
+    if (view.value === 'notification') add('p', 'Wi-Fi connection established.');
+  }
+  get('font').textContent = tokens.font_family + ' · ' + tokens.font_size + ' pt';
+  const swatches = get('swatches');
+  swatches.replaceChildren();
+  for (const [key, value] of Object.entries(tokens)) {
+    if (typeof value !== 'string' || value[0] !== '#') continue;
+    const swatch = add('div', '', swatches);
+    swatch.className = 'swatch';
+    add('i', '', swatch).style.backgroundColor = value;
+    add('span', key.replaceAll('_', ' ') + ' ' + value, swatch);
+  }
+  if (!panel.hidden) {
+    panel.getAnimations().forEach(animation => animation.cancel());
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches && get('motion').value !== '0ms') {
+      panel.animate([{opacity: 0, translate: '0 6px'}, {opacity: 1, translate: '0 0'}], parseInt(get('motion').value, 10));
+    }
+  }
+}
+opacity.value = Math.round(data.tokens.opacity * 100);
+document.querySelector('form').addEventListener('input', render);
+render();
+</script>
+</html>

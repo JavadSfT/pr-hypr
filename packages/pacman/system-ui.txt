@@ -1,0 +1,4 @@
+greetd
+greetd-tuigreet
+plymouth
+base-devel

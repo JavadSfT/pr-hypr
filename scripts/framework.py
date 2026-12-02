@@ -8,6 +8,7 @@ import hashlib
 import importlib.util
 import json
 import os
+import random
 from pathlib import Path
 import selectors
 import shlex
@@ -20,6 +21,8 @@ import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / 'lib'))
 from common import ROOT, build, command, generated, log, packages, registry, require, ssh_args, target
+from provision import install_packages
+from theme import message_catalog, native_messages, theme_directory, theme_tokens, wallpaper_source
 
 AGENT = ROOT / 'scripts/deploy/target_agent.py'
 
@@ -65,6 +68,13 @@ def output(value):
     print(json.dumps(value, indent=2))
 
 
+def load_agent(root=ROOT):
+    spec = importlib.util.spec_from_file_location('deployment_agent', root / 'scripts/deploy/target_agent.py')
+    agent = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(agent)
+    return agent
+
+
 def check(root=ROOT):
     for path, content in generated(root).items():
         require(path.is_file() and path.read_text() == content, f'Stale generated file: {path}; run make theme')
@@ -82,10 +92,9 @@ def check(root=ROOT):
         require(set(spec['dependencies']) <= all_packages, f'Undeclared dependencies: {name}')
         for profile_packages in spec.get('profile_dependencies', {}).values():
             require(set(profile_packages) <= all_packages, f'Undeclared profile dependencies: {name}')
+    agent = load_agent(root)
     for profile in ('vm', 'workstation'):
         manifest, files = build(profile, root)
-        spec = importlib.util.spec_from_file_location('agent_validation', root / 'scripts/deploy/target_agent.py')
-        agent = importlib.util.module_from_spec(spec); spec.loader.exec_module(agent)
         agent.validate_manifest(manifest)
         for name, data in files.items():
             agent.structural(name, data)
@@ -96,7 +105,7 @@ def check(root=ROOT):
         raise ValueError(f'JSONC is not supported by this baseline; use strict JSON: {path}')
     for path in (root / 'config').rglob('*.json'):
         json.loads(path.read_text())
-    for path in root.rglob('*.sh'):
+    for path in [*root.rglob('*.sh'), root / 'packaging/system-ui/PKGBUILD']:
         command(['bash', '-n', str(path)])
     for name in ('hyprland-config','desktop-components','theme-development','arch-dependencies','remote-deployment','desktop-debugging'):
         text = (root / '.agents/skills' / name / 'SKILL.md').read_text()
@@ -199,18 +208,67 @@ def fingerprint():
     return h.hexdigest()
 
 
-def write_generated(only_stale=False):
-    if only_stale:
-        try:
-            outputs = generated()
-        except ValueError:
+def write_generated(only_stale=False, outputs=None):
+    if outputs is None:
+        if only_stale:
+            try:
+                outputs = generated()
+            except ValueError:
+                outputs = generated(render_lua=True)
+        else:
             outputs = generated(render_lua=True)
-    else:
-        outputs = generated(render_lua=True)
+    agent = load_agent()
     for path, content in outputs.items():
         if not path.exists() or path.read_text() != content:
-            path.write_text(content)
+            mode = path.stat().st_mode & 0o777 if path.exists() else 0o644
+            agent.atomic(path, content.encode(), mode)
             log('INFO', 'GENERATE ' + str(path.relative_to(ROOT)))
+
+
+def theme_command(operation, name):
+    name = name or 'void'
+    theme_directory(ROOT, name)
+    if operation == 'list':
+        output(dict(active=name, themes=[name]))
+    elif operation == 'info':
+        output(dict(name=name, active=True, tokens=theme_tokens(ROOT, name),
+                    messages={key: len(entries) for key, entries in message_catalog(ROOT, name).items()}))
+    elif operation == 'preview':
+        agent = load_agent()
+        catalog = message_catalog(ROOT, name)
+        native = native_messages(catalog)
+        wallpaper = wallpaper_source(ROOT).read_bytes()
+        agent.structural('wallpaper.png', wallpaper)
+        data = json.dumps(dict(
+            tokens=theme_tokens(ROOT, name),
+            messages=dict(terminal=next(iter(catalog['terminal']), ''),
+                          lock=native['lock_message'], launcher=native['launcher_message'],
+                          boot=native['boot_message'], login=native['login_message'],
+                          notification=next(iter(catalog['notification']), ''),
+                          logout=next(iter(catalog['logout']), '')),
+            wallpaper='data:image/png;base64,' + base64.b64encode(wallpaper).decode('ascii'),
+        )).replace('<', r'\u003c')
+        html = (ROOT / 'scripts/lib/theme-preview.html').read_text(encoding='utf-8').replace('@data@', data)
+        directory = ROOT / 'output'
+        require(not directory.is_symlink(), 'Preview output directory symlink rejected')
+        directory.mkdir(exist_ok=True, mode=0o700)
+        path = directory / 'theme-preview.html'
+        require(not path.is_symlink(), 'Preview output symlink rejected')
+        agent.atomic(path, html.encode(), 0o600)
+        print(path)
+    else:
+        outputs = generated(render_lua=True)
+        agent = load_agent()
+        agent.structural('wallpaper.png', wallpaper_source(ROOT).read_bytes())
+        for component in registry().values():
+            source = ROOT / component['source']
+            for path, content in outputs.items():
+                if path.is_relative_to(source):
+                    destination = component['destination'] + '/' + path.relative_to(source).as_posix()
+                    agent.structural(destination, content.encode())
+        if operation != 'validate':
+            write_generated(outputs=outputs)
+        log('SUCCESS', f'Theme {name}: ' + ('validation passed' if operation == 'validate' else 'files regenerated'))
 
 
 @contextmanager
@@ -301,11 +359,8 @@ def watch(t, debounce, generate=False, ssh_check=None):
         log('INFO', 'Watcher stopped; monitor process cleaned up')
 
 
-def install(args):
-    require(args.profile in ('vm','workstation'), 'Unsupported profile')
-    require(1 <= args.retain <= 1000, 'Retention must be between 1 and 1000')
-    check()
-    official = packages(ROOT / 'packages/pacman/core.txt') + packages(ROOT / 'packages/pacman/desktop.txt') + packages(ROOT / 'packages/pacman' / (args.profile + '.txt'))
+def package_plan(profile, args):
+    official = packages(ROOT / 'packages/pacman/core.txt') + packages(ROOT / 'packages/pacman/desktop.txt') + packages(ROOT / 'packages/pacman' / (profile + '.txt'))
     aur = []
     if args.with_apps:
         official += packages(ROOT / 'packages/pacman/optional.txt')
@@ -313,23 +368,59 @@ def install(args):
     if args.with_development:
         official += packages(ROOT / 'packages/pacman/development.txt')
         aur += packages(ROOT / 'packages/aur/development.txt')
+    if args.with_system_ui:
+        official += packages(ROOT / 'packages/pacman/system-ui.txt')
+    if args.with_aur and aur:
+        official = list(dict.fromkeys([*official, 'base-devel', 'git']))
+    else:
+        aur = []
+    return official, aur
+
+
+def system_ui_bundle(enabled):
+    if not enabled:
+        return None
+    filenames = ('greetd.toml', 'greetd.service.conf', 'pr-hypr-void.plymouth', 'watermark.png')
+    files = {name: (ROOT / 'config/system-ui' / name).read_bytes() for name in filenames}
+    hashes = [hashlib.sha256(data).hexdigest() for data in files.values()]
+    recipe = (ROOT / 'packaging/system-ui/PKGBUILD').read_text()
+    recipe += '\nsha256sums=(' + ' '.join(hashes) + ')\n'
+    files['PKGBUILD'] = recipe.encode()
+    require(sum(len(data) for data in files.values()) <= 32 * 1024, 'System UI package payload is too large')
+    return {name: base64.b64encode(data).decode('ascii') for name, data in files.items()}
+
+
+
+def provision_target(t, args):
+    check()
+    official, aur = package_plan(t['PROFILE'], args)
+    if args.dry_run:
+        output(dict(profile=t['PROFILE'], pacman=official, aur=aur, upgrade_required=True,
+                    local_package='pr-hypr-void-system-ui' if args.with_system_ui else None))
+        return
+    require(not aur or args.aur_helper is not None, 'Select an installed helper with --aur-helper yay|paru')
+    source = (ROOT / 'scripts/lib/provision.py').read_text()
+    recipe = json.dumps(dict(official=official, aur=aur, helper=args.aur_helper,
+                             system_ui=system_ui_bundle(args.with_system_ui)))
+    destination = (t['SSH_USER'] + '@' if t['SSH_USER'] else '') + t['SSH_HOST']
+    remote_command = shlex.join(['python3', '-c', source, recipe])
+    result = subprocess.run(ssh_args(t) + ['-t', '--', destination, remote_command])
+    require(result.returncode == 0, 'Target package provisioning failed; configuration synchronization was not started')
+
+
+def install(args):
+    require(args.profile in ('vm','workstation'), 'Unsupported profile')
+    require(1 <= args.retain <= 1000, 'Retention must be between 1 and 1000')
+    check()
+    official, aur = package_plan(args.profile, args)
     if args.dry_run:
         output(dict(profile=args.profile, config_files=list(build(args.profile)[0]['files']), pacman=[] if args.config_only else official, aur=aur if args.with_aur and not args.config_only else [], upgrade_required=not args.config_only, services='No services are automatically enabled'))
         return
     require(os.getuid() != 0, 'Run installer as a normal user')
     require('ID=arch\n' in Path('/etc/os-release').read_text(), 'Installation supports Arch Linux only; dry-run works on any host')
     if not args.config_only:
-        if args.with_aur and aur:
-            require(args.aur_helper in ('yay','paru') and shutil.which(args.aur_helper), 'Select an installed helper with --aur-helper yay|paru; see docs/installation.md')
         require(args.approve_upgrade, 'Package installation requires --approve-upgrade for a full system upgrade; pacman still prompts for confirmation')
-        # -Si uses existing sync databases without refreshing them. The real operation
-        # does a complete upgrade; no -Sy-only path is offered.
-        command(['pacman', '-Si', *official], capture_output=True)
-        command(['sudo', 'pacman', '-Syu', '--needed', *official], timeout=None)
-        if args.with_aur and aur:
-            require(args.aur_helper in ('yay','paru') and shutil.which(args.aur_helper), 'Select an installed helper with --aur-helper yay|paru; see docs/installation.md')
-            log('WARN', 'Review each PKGBUILD in the helper prompts. AUR definitions are third-party code.')
-            command([args.aur_helper, '-S', '--needed', *aur], timeout=None)
+        install_packages(official, aur, args.aur_helper, system_ui_bundle(args.with_system_ui), run=command)
     spec = importlib.util.spec_from_file_location('local_agent', AGENT)
     agent = importlib.util.module_from_spec(spec); spec.loader.exec_module(agent)
     worker = agent.Worker()
@@ -344,8 +435,14 @@ def install(args):
 
 
 def main():
-    parser = argparse.ArgumentParser(description='Hyprland desktop foundation; see make help')
-    parser.add_argument('action', choices=['doctor','check','lint','format-check','test','targets','status','display','dev','sync','plan','reload','backups','rollback','logs','screenshot','theme','install'])
+    parser = argparse.ArgumentParser(description='PR-HYPR desktop framework; see make help')
+    parser.add_argument('action', choices=['doctor','check','lint','format-check','test','targets','status','display','dev','sync','plan','reload','backups','rollback','logs','screenshot','theme','message','install','help'])
+    parser.add_argument('operation', nargs='?', metavar='operation',
+                        help='Theme: list, info, validate, build, preview. Message: category.')
+    parser.add_argument('subject', nargs='?', metavar='theme', help='Theme name for info, validate or preview')
+    parser.add_argument('--locale', default='en', help='Message language')
+    parser.add_argument('--ascii', action='store_true', help='Use the English ASCII message fallback')
+    parser.add_argument('--random', action='store_true', help='Select a random message in the category')
     parser.add_argument('--target', default=os.environ.get('TARGET') or os.environ.get('HYPR_TARGET'))
     parser.add_argument('--component', default=os.environ.get('COMPONENT'))
     parser.add_argument('--backup', default=os.environ.get('BACKUP') or 'latest')
@@ -355,6 +452,8 @@ def main():
     parser.add_argument('--generate', action='store_true', help='Regenerate stale Lua/theme outputs before validation and deployment')
     parser.add_argument('--dry-run', action='store_true')
     parser.add_argument('--config-only', action='store_true')
+    parser.add_argument('--provision', action='store_true', help='Install selected packages on the Arch target once before dev sync')
+    parser.add_argument('--with-system-ui', action='store_true', help='Include greetd, tuigreet and Plymouth in the package plan')
     parser.add_argument('--with-apps', action='store_true')
     parser.add_argument('--with-development', action='store_true')
     parser.add_argument('--with-aur', action='store_true')
@@ -363,13 +462,38 @@ def main():
     parser.add_argument('--verbose', action='store_true', help='Enable DEBUG diagnostics (or set VERBOSE=1)')
     parser.add_argument('--retain', type=int, default=10)
     args = parser.parse_args()
+    if args.action not in ('theme', 'message') and args.operation:
+        parser.error('This command does not accept additional positional arguments')
+    if args.provision and args.action != 'dev':
+        parser.error('--provision is only supported by dev')
+    if args.action == 'dev' and not args.provision and any((
+        args.with_apps, args.with_development, args.with_aur, args.with_system_ui, args.approve_upgrade,
+    )):
+        parser.error('Package options on dev require --provision')
     if args.verbose:
         os.environ['VERBOSE'] = '1'
     if args.action == 'install':
         return install(args)
-    if args.action == 'theme':
-        write_generated()
-        log('SUCCESS', 'Theme files regenerated')
+    if args.action == 'help':
+        parser.print_help()
+    elif args.action == 'theme':
+        operation = args.operation or 'build'
+        if operation not in ('list', 'info', 'validate', 'build', 'preview'):
+            parser.error('Use theme list, info, validate, build or preview')
+        if args.subject and operation in ('list', 'build'):
+            parser.error('This operation takes no theme name')
+        theme_command(operation, args.subject)
+    elif args.action == 'message':
+        if not args.operation or args.subject:
+            parser.error('Use message CATEGORY')
+        name = 'void'
+        catalog = message_catalog(ROOT, name, args.locale if not args.ascii else 'en')
+        require(args.operation in catalog, f'Unknown message category: {args.operation}')
+        entries = catalog[args.operation]
+        if args.ascii:
+            entries = [entry for entry in entries if entry.isascii()]
+        if entries:
+            print(random.choice(entries) if args.random else entries[0])
     elif args.action == 'check':
         check()
     elif args.action in ('lint','format-check'):
@@ -385,9 +509,22 @@ def main():
         print('\n'.join(sorted(names)) or 'No local targets; see docs/configuration.md')
     else:
         t = target(args.target)
+        if args.action == 'dev' and args.provision:
+            require(not args.config_only, 'Use plain dev for configuration-only synchronization')
+            if args.dry_run:
+                return provision_target(t, args)
+            require(args.approve_upgrade, 'Package provisioning requires --approve-upgrade and interactive Pacman confirmation')
+            require(sys.stdin.isatty(), 'Run dev --provision from an interactive terminal')
+            require(shutil.which('inotifywait'), 'Missing inotify-tools')
         if args.action in ('sync', 'plan', 'dev', 'display'):
             with shared_ssh(t) if args.interactive else nullcontext() as ssh_check:
                 if args.action == 'dev':
+                    if args.dry_run:
+                        return sync(t, dry=True)
+                    if args.provision:
+                        if args.generate:
+                            write_generated(only_stale=True)
+                        provision_target(t, args)
                     watch(t, args.debounce, args.generate, ssh_check)
                 elif args.action == 'display':
                     output(remote(t, 'display'))

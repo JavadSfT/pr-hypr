@@ -3,3 +3,4 @@ make
 shellcheck
 shfmt
 inotify-tools
+zellij

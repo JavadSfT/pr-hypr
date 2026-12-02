@@ -29,8 +29,8 @@ class InstallerTests(unittest.TestCase):
         patch.object(f,'AGENT',agent).start()
         patch.object(f.os,'getuid',return_value=1000).start()
         patch.object(Path,'read_text',read).start()
-        self.commands=patch.object(f,'command').start()
-        self.args=argparse.Namespace(profile='vm',with_apps=False,with_development=False,with_aur=False,aur_helper=None,dry_run=False,config_only=False,approve_upgrade=True,retain=10)
+        self.commands = patch.object(f, 'command').start()
+        self.args=argparse.Namespace(profile='vm',with_apps=False,with_system_ui=False,with_development=False,with_aur=False,aur_helper=None,dry_run=False,config_only=False,approve_upgrade=True,retain=10)
 
     def test_pacman_plan_and_full_upgrade_only(self):
         f.install(self.args)
@@ -38,6 +38,15 @@ class InstallerTests(unittest.TestCase):
         self.assertEqual(calls[0][:2],['pacman','-Si'])
         self.assertEqual(calls[1][:4],['sudo','pacman','-Syu','--needed'])
         self.assertTrue(all('--noconfirm' not in args and '-Sy' not in args for args in calls))
+
+    def test_system_ui_is_installed_as_an_unprivileged_makepkg_build(self):
+        self.args.with_system_ui = True
+        f.install(self.args)
+        calls = [call.args[0] for call in self.commands.call_args_list]
+        self.assertIn('base-devel', calls[1])
+        self.assertIn('plymouth', calls[1])
+        self.assertEqual(calls[2], ['makepkg', '--install'])
+        self.assertTrue(self.commands.call_args_list[2].kwargs['cwd'].name.startswith('pr-hypr-system-ui-'))
 
     def test_explicit_upgrade_approval_required(self):
         self.args.approve_upgrade=False

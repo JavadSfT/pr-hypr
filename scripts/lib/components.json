@@ -135,5 +135,29 @@
     "health": "next application launch",
     "graphical": true,
     "theme": true
+  },
+  "fastfetch": {
+    "source": "config/fastfetch",
+    "destination": "fastfetch",
+    "dependencies": [
+      "fastfetch"
+    ],
+    "reload": "next-launch",
+    "restart": "manual",
+    "validation": "json",
+    "health": "next launch",
+    "graphical": false,
+    "theme": true
+  },
+  "system-ui": {
+    "source": "config/system-ui",
+    "destination": "pr-hypr/system-ui",
+    "dependencies": [],
+    "reload": "manual-activation",
+    "restart": "manual",
+    "validation": "structural",
+    "health": "operator activation required",
+    "graphical": false,
+    "theme": true
   }
 }

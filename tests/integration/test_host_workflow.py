@@ -3,6 +3,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import pty
 import shutil
 import signal
 import subprocess
@@ -28,6 +29,7 @@ class HostWorkflowTests(unittest.TestCase):
         self.tool('ssh', '''import json,os,subprocess,sys
 with open(os.environ['COMMAND_TRACE'],'a') as f: f.write(json.dumps(['ssh',*sys.argv[1:-1]])+'\\n')
 if '-N' in sys.argv or '-O' in sys.argv: sys.exit(0)
+if '-t' in sys.argv: sys.exit(2 if os.environ.get('FAIL_PROVISION') else 0)
 if os.environ.get('FAIL_SSH') or (os.environ.get('FAIL_SSH_FILE') and os.path.exists(os.environ['FAIL_SSH_FILE'])): sys.exit(255)
 data=sys.stdin.read()
 if json.loads(data).get('action')=='apply' and os.environ.get('SLOW_APPLY_MARKER'):
@@ -88,6 +90,52 @@ else: sys.exit(1)
         rsync=[line for line in calls if line[0]=='rsync']
         self.assertEqual(len(rsync),1)
         self.assertIn('--protect-args',rsync[0]);self.assertNotIn('--delete',rsync[0])
+
+    def test_only_void_is_available_and_unsafe_native_text_blocks_build(self):
+        result = self.cli('theme', 'list')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout)['themes'], ['void'])
+        result = self.cli('theme', 'info', 'obsidian')
+        self.assertNotEqual(result.returncode, 0)
+        override = self.repo / 'themes/default/messages.json'
+        override.write_text(json.dumps({'categories': {'lock': ['cmd[update:1000] echo invalid']}}))
+        result = self.cli('theme', 'build')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('Unsafe native text', result.stderr)
+
+    def test_dev_provision_dry_run_uses_the_target_profile_and_aur_manifests(self):
+        result = self.cli('dev', '--target', 'mock', '--provision', '--approve-upgrade',
+                          '--with-apps', '--with-development', '--with-aur',
+                          '--aur-helper', 'paru', '--with-system-ui', '--dry-run')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        plan = json.loads(result.stdout)
+        self.assertEqual(plan['profile'], 'vm')
+        self.assertIn('swaybg', plan['pacman'])
+        self.assertIn('plymouth', plan['pacman'])
+        self.assertIn('greetd-tuigreet', plan['pacman'])
+        self.assertEqual(plan['local_package'], 'pr-hypr-void-system-ui')
+        self.assertEqual(set(plan['aur']), {'google-chrome', 'spotify', 'visual-studio-code-bin'})
+        self.assertFalse(self.trace.exists())
+        self.assertFalse(self.state.exists())
+
+    def test_remote_provision_failure_stops_before_managed_sync(self):
+        master, slave = pty.openpty()
+        try:
+            result = subprocess.run(
+                [sys.executable, '-B', str(self.repo / 'scripts/framework.py'), 'dev',
+                 '--target', 'mock', '--interactive', '--provision', '--approve-upgrade'],
+                cwd=self.repo, env=dict(self.env, FAIL_PROVISION='1'),
+                stdin=slave, capture_output=True, text=True, timeout=15,
+            )
+        finally:
+            os.close(slave)
+            os.close(master)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('Target package provisioning failed', result.stderr)
+        calls = [json.loads(line) for line in self.trace.read_text().splitlines()]
+        self.assertTrue(any('-t' in call for call in calls))
+        self.assertFalse(any(call[0] == 'rsync' for call in calls))
+        self.assertFalse(self.state.exists())
 
     def test_failed_transfer_preserves_live_files(self):
         result=self.cli('sync','--target','mock',extra_env={'FAIL_RSYNC':'1'})

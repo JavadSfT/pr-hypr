@@ -1,0 +1,33 @@
+[Plymouth Theme]
+Name=PR-HYPR VOID
+Description=@boot_message@
+ModuleName=two-step
+
+[two-step]
+ImageDir=/usr/share/plymouth/themes/pr-hypr-void
+BackgroundStartColor=0x@background_hex@
+BackgroundEndColor=0x@surface_hex@
+ProgressBarForegroundColor=0x@primary_accent_hex@
+ProgressBarBackgroundColor=0x@border_hex@
+DialogHorizontalAlignment=.5
+DialogVerticalAlignment=.5
+HorizontalAlignment=.5
+VerticalAlignment=.58
+WatermarkHorizontalAlignment=.5
+WatermarkVerticalAlignment=.82
+MessageBelowAnimation=true
+
+[boot-up]
+UseFirmwareBackground=false
+UseAnimation=true
+UseEndAnimation=false
+
+[shutdown]
+UseFirmwareBackground=false
+UseAnimation=true
+UseEndAnimation=false
+
+[reboot]
+UseFirmwareBackground=false
+UseAnimation=true
+UseEndAnimation=false

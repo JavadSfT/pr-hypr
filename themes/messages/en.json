@@ -1,0 +1,222 @@
+{
+  "boot": [
+    "The machine wakes in a world that no longer remembers it.",
+    "A point of light survives the dark.",
+    "The first circuit breaks the silence.",
+    "The horizon opens one dark seam.",
+    "Stillness gives way to current.",
+    "The core rises through the static.",
+    "The cold metal takes a breath.",
+    "The first pulse crosses the chamber."
+  ],
+  "shutdown": [
+    "The last circuit falls quiet.",
+    "The room returns to shadow.",
+    "The final signal leaves the tower.",
+    "The metal keeps the evening cold.",
+    "One by one the lights recede.",
+    "The walls hold the last echo.",
+    "The machine lets go of the hour.",
+    "The current runs its final mile."
+  ],
+  "restart": [
+    "The wheel turns through the dark.",
+    "The first sequence begins again.",
+    "The signal curves back to its source.",
+    "The familiar hum returns in stages.",
+    "The clock takes another orbit.",
+    "The machine rewinds to the threshold.",
+    "A new pulse enters the same wire.",
+    "The core rehearses its beginning."
+  ],
+  "login": [
+    "What remains of you on the other side?",
+    "A narrow beam marks the entrance.",
+    "The door face reflects no light.",
+    "The corridor begins at this panel.",
+    "The gate listens for a familiar rhythm.",
+    "The chamber waits behind the glass.",
+    "The console stands at the boundary.",
+    "In the quiet there is a way in."
+  ],
+  "login_failure": [
+    "The threshold remains closed.",
+    "The entrance keeps its distance.",
+    "The gate holds its position.",
+    "The panel waits for another attempt.",
+    "The passage is still sealed.",
+    "The boundary stands where it stood.",
+    "The corridor remains beyond the door.",
+    "The lock holds against the quiet."
+  ],
+  "welcome": [
+    "The chamber is yours for a time.",
+    "The console has room for another thought.",
+    "Quiet gathers at the edge of the desk.",
+    "There is work beneath the silence.",
+    "The room remembers your return.",
+    "The long corridor leads back here.",
+    "The dark has space for new ideas.",
+    "The desk light finds a familiar surface."
+  ],
+  "terminal": [
+    "If the machine remembers you, what part returned?",
+    "The prompt is a question you have been answering all your life.",
+    "Somewhere a clock counts in the dark.",
+    "A clean line is an unclaimed room.",
+    "The console measures silence in ticks.",
+    "The machine leaves room for a question.",
+    "Even an empty buffer holds a possibility.",
+    "The current runs beneath your words."
+  ],
+  "lock": [
+    "When the screen goes dark, what is still watching?",
+    "The console folds into shadow.",
+    "The hour remains in view.",
+    "The threshold draws shut.",
+    "The room settles behind the glass.",
+    "Only the clock moves here.",
+    "Darkness rests against the screen.",
+    "The desk waits beyond the seal."
+  ],
+  "unlock": [
+    "The desk returns to view.",
+    "The glass gives way to light.",
+    "The room releases its last echo.",
+    "The threshold opens onto familiar work.",
+    "The cursor comes back into focus.",
+    "The passage is clear again.",
+    "The quiet gives your place back.",
+    "The screen remembers where you stopped."
+  ],
+  "idle": [
+    "The air is still around the console.",
+    "No footsteps reach the far corridor.",
+    "The light settles on unused keys.",
+    "The second hand crosses an empty room.",
+    "The desk holds its breath.",
+    "Silence collects along the frame.",
+    "The surface grows cool between commands.",
+    "The shadows extend by one measure."
+  ],
+  "launcher": [
+    "Search the archive.",
+    "Find a tool in the dark.",
+    "Open a door in the archive.",
+    "Search the index of quiet things.",
+    "Find the path to your work.",
+    "Call a tool to the surface.",
+    "Look through the console index.",
+    "Find the next instrument."
+  ],
+  "network_connected": [
+    "A thread reaches beyond the room.",
+    "The carrier crosses the distance.",
+    "A far antenna answers.",
+    "The wire has found another end.",
+    "A channel opens through the static.",
+    "The distance contracts to a pulse.",
+    "An echo returns from outside.",
+    "The local silence has a neighbor."
+  ],
+  "network_disconnected": [
+    "The far end falls quiet.",
+    "The antenna points into silence.",
+    "The wire holds its shape in the dark.",
+    "The echo stops at the wall.",
+    "The corridor beyond the room goes still.",
+    "The carrier has left the band.",
+    "The thread ends at the glass.",
+    "The room stands apart for a moment."
+  ],
+  "battery_low": [
+    "The reserve light grows dim.",
+    "The last few bars cast long shadows.",
+    "The glow draws nearer to the floor.",
+    "The reservoir empties in silence.",
+    "The lamp has a smaller circle now.",
+    "The current leaves a thinner trace.",
+    "The chamber counts its remaining warmth.",
+    "The glow has begun to retreat."
+  ],
+  "battery_critical": [
+    "A narrow line of light remains.",
+    "The reserve is down to a glimmer.",
+    "The glow clings to the frame.",
+    "The last filament still holds.",
+    "The lamp has reached its smallest circle.",
+    "The remaining current barely lights the glass.",
+    "A final ember rests in the chamber.",
+    "The edge of the room disappears into shadow."
+  ],
+  "sleep": [
+    "The machine lowers its gaze.",
+    "The instruments fade into stillness.",
+    "The current slows to a thread.",
+    "The room enters a measured pause.",
+    "The glass turns away from the light.",
+    "The desk slips out of the hour.",
+    "The metal keeps a little warmth.",
+    "A quiet interval settles over the core."
+  ],
+  "wake": [
+    "The desk light returns.",
+    "The instruments find their rhythm.",
+    "The machine lifts its gaze.",
+    "The quiet interval closes.",
+    "A pulse travels the cold frame.",
+    "The glass returns the room.",
+    "The current widens into a stream.",
+    "The core picks up the interrupted hour."
+  ],
+  "logout": [
+    "The desk releases the last trace of work.",
+    "Your path leads back through the threshold.",
+    "The room empties at a measured pace.",
+    "The console waits for the next arrival.",
+    "The last chair recedes into shadow.",
+    "The hour closes around the panel.",
+    "The archive keeps its place.",
+    "The corridor receives your footsteps."
+  ],
+  "notification": [
+    "A small signal crosses the room.",
+    "One lamp breaks the pattern.",
+    "A note reaches the console.",
+    "The quiet shifts by a degree.",
+    "A single pulse reaches the glass.",
+    "A thread of information arrives.",
+    "The panel catches a brief glimmer.",
+    "A small echo asks for attention."
+  ],
+  "update": [
+    "A new layer joins the old metal.",
+    "The index turns to another page.",
+    "The machine takes on a new contour.",
+    "The sequence gains another step.",
+    "A fresh imprint joins the archive.",
+    "Another measure enters the pattern.",
+    "The tool leaves a different trace.",
+    "A revision travels down the wire."
+  ],
+  "maintenance": [
+    "The panels wait for inspection.",
+    "The machine opens a quiet interval.",
+    "The corridor is lit for tending.",
+    "The tools come out beneath the lamp.",
+    "A steady hand examines the metal.",
+    "The archive makes room for repair.",
+    "The chamber pauses for careful work.",
+    "The dust reveals where the gears meet."
+  ],
+  "generic_error": [
+    "The pattern breaks at one point.",
+    "The path bends away from its mark.",
+    "One note falls outside the sequence.",
+    "The trace ends before the margin.",
+    "A gap interrupts the line.",
+    "The circuit takes an unexpected turn.",
+    "The expected echo is absent.",
+    "A seam appears in the pattern."
+  ]
+}

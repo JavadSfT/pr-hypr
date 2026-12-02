@@ -1,4 +1,4 @@
-background-color=@surface@
+background-color=@surface@@opacity_hex@
 text-color=@foreground@
 border-color=@primary_accent@
 border-size=2

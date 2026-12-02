@@ -1,0 +1,23 @@
+pkgname=pr-hypr-void-system-ui
+pkgver=1
+pkgrel=1
+pkgdesc='PR-HYPR VOID Plymouth theme and greetd configuration examples'
+arch=('any')
+license=('GPL-2.0-or-later' 'LicenseRef-PR-HYPR-Local')
+depends=('plymouth' 'greetd' 'greetd-tuigreet')
+source=('greetd.toml' 'greetd.service.conf' 'pr-hypr-void.plymouth' 'watermark.png')
+# Content hashes are appended by the provisioning tool.
+
+package() {
+    local theme="${pkgdir}/usr/share/plymouth/themes/pr-hypr-void"
+    local examples="${pkgdir}/usr/share/pr-hypr/system-ui"
+    local asset
+
+    install -d -m 0755 "${theme}" "${examples}"
+    for asset in /usr/share/plymouth/themes/spinner/*; do
+        [[ ${asset} == *.plymouth ]] && continue
+        cp -a -- "${asset}" "${theme}/"
+    done
+    install -m 0644 "${srcdir}/pr-hypr-void.plymouth" "${srcdir}/watermark.png" "${theme}/"
+    install -m 0644 "${srcdir}/greetd.toml" "${srcdir}/greetd.service.conf" "${examples}/"
+}

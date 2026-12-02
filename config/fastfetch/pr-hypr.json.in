@@ -1,0 +1,19 @@
+{
+  "logo": {
+    "type": "builtin",
+    "source": "arch"
+  },
+  "modules": [
+    "title",
+    "os",
+    "kernel",
+    "uptime",
+    "shell",
+    "wm",
+    "cpu",
+    "gpu",
+    "memory",
+    "disk",
+    "display"
+  ]
+}

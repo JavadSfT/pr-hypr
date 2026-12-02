@@ -1,6 +1,8 @@
 hyprland
 waybar
 kitty
+vim
+fastfetch
 wofi
 mako
 hyprlock

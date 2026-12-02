@@ -1,7 +1,7 @@
 show=drun
 width=560
 height=420
-prompt=Search applications...
+prompt=Search the archive.
 allow_images=true
 image_size=24
 insensitive=true

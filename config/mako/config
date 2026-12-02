@@ -1,6 +1,6 @@
-background-color=#171b1f
-text-color=#d9dfe4
-border-color=#aebac4
+background-color=#0d0d0df0
+text-color=#d1cdc7
+border-color=#b83a42
 border-size=2
 border-radius=4
 font=Noto Sans Mono 11
@@ -13,5 +13,5 @@ max-visible=4
 anchor=top-right
 layer=overlay
 [urgency=critical]
-border-color=#cf8f89
+border-color=#f08c96
 default-timeout=0

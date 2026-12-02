@@ -9,6 +9,8 @@ import shutil
 import subprocess
 import sys
 
+from theme import COLORS, message_catalog, native_messages, theme_tokens, wallpaper_source
+
 ROOT = Path(__file__).resolve().parents[2]
 NAME = re.compile(r'[A-Za-z0-9][A-Za-z0-9_-]{0,63}\Z')
 PACKAGE = re.compile(r'[a-z0-9][a-z0-9@+_.-]*\Z')
@@ -103,19 +105,16 @@ def registry(root=ROOT):
 
 
 def generated(root=ROOT, render_lua=False):
-    require(not (root / 'themes/default/theme.conf').is_symlink(), 'Theme source symlink rejected')
-    tokens = json.loads((root / 'themes/default/theme.conf').read_text())
-    colors = 'background surface elevated_surface foreground muted_foreground primary_accent secondary_accent warning error success border active_border inactive_border'.split()
-    require(set(tokens) == set(colors + ['opacity', 'corner_radius', 'font_family', 'font_size']), 'Theme token set mismatch')
-    for c in colors:
-        require(re.fullmatch(r'#[0-9a-fA-F]{6}', tokens[c]), f'Invalid color: {c}')
-    require(isinstance(tokens['opacity'], (int, float)) and 0 < tokens['opacity'] <= 1, 'Invalid opacity')
-    require(isinstance(tokens['corner_radius'], int) and 0 <= tokens['corner_radius'] <= 30, 'Invalid radius')
-    require(isinstance(tokens['font_size'], int) and 6 <= tokens['font_size'] <= 40, 'Invalid font size')
-    require(re.fullmatch(r'[A-Za-z0-9 -]+', tokens['font_family']), 'Invalid font family')
+    name = "void"
+    tokens = theme_tokens(root, name)
     values = {k: str(v) for k, v in tokens.items()}
-    values.update({k + '_hex': tokens[k][1:] for k in colors})
-    result = {}
+    values.update({k + '_hex': tokens[k][1:] for k in COLORS})
+    values['opacity_hex'] = f"{round(tokens['opacity'] * 255):02x}"
+    messages = message_catalog(root, name)
+    values.update(native_messages(messages))
+    terminal_messages = root / 'config/hypr/scripts/terminal-messages.txt'
+    require(not terminal_messages.is_symlink(), 'Terminal message output symlink rejected')
+    result = {terminal_messages: ''.join(line + '\n' for line in messages['terminal'])}
     for p in (root / 'config').rglob('*.in'):
         require(not p.is_symlink() and not p.with_suffix('').is_symlink(), f'Symlink template/output: {p}')
         def replace(m):
@@ -135,8 +134,8 @@ def generated(root=ROOT, render_lua=False):
         if render_lua:
             interpreter = next((shutil.which(name) for name in (os.environ.get('LUA', ''), 'lua5.4', 'lua5.3', 'lua') if name and shutil.which(name)), None)
             require(interpreter, 'Lua 5.3+ is required for generation; Ubuntu: sudo apt install lua5.4 (or set LUA=/path/to/lua)')
-            tokens = 'return {' + ','.join('[' + json.dumps(k) + ']=' + json.dumps(v) for k, v in sorted(values.items())) + '}'
-            process = subprocess.run([interpreter, str(driver), str(source)], input=tokens, text=True, capture_output=True, timeout=5)
+            lua_tokens = 'return {' + ','.join('[' + json.dumps(k) + ']=' + json.dumps(v) for k, v in sorted(values.items())) + '}'
+            process = subprocess.run([interpreter, str(driver), str(source)], input=lua_tokens, text=True, capture_output=True, timeout=5)
             require(process.returncode == 0, f'Lua generation failed for {source}: {process.stderr.strip()}')
             body = process.stdout
             if not body.endswith('\n'):
@@ -170,7 +169,9 @@ def build(profile, root=ROOT, *, display_mode=''):
             require(not p.is_symlink(), f'Symlinks are not supported: {p}')
             if component in ('hyprpaper', 'hypridle', 'hyprlock') and p.suffix == '.lua':
                 continue
-            if p.is_dir() or p.suffix == '.in' or p.name.endswith(('~', '.swp', '.tmp')) or p.name.startswith('.'):
+            if any(part.startswith('.') or part == '__pycache__' for part in p.relative_to(source).parts):
+                continue
+            if p.is_dir() or p.suffix == '.in' or p.name.endswith(('~', '.swp', '.tmp', '.pyc')):
                 continue
             require(p.is_file(), f'Not a regular file: {p}')
             dest = spec['destination'] + '/' + p.relative_to(source).as_posix()
@@ -182,6 +183,8 @@ def build(profile, root=ROOT, *, display_mode=''):
         for asset, dest in spec.get('assets', {}).items():
             relative(asset); relative(dest)
             path = root / asset
+            if component == 'hyprpaper' and dest == 'hyprpaper/obsidian.png':
+                path = wallpaper_source(root)
             require(asset.startswith('assets/') and not any(part.is_symlink() for part in (path, *path.parents) if part != root), 'Unsafe asset source')
             require(path.is_file() and dest.startswith(spec['destination'] + '/') and dest not in entries, 'Invalid asset destination')
             data = path.read_bytes()
