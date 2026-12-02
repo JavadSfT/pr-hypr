@@ -1,9 +1,11 @@
 -- Framework entrypoint; launch explicitly with Hyprland --config ~/.config/hypr/hyprland.lua.
 local base = os.getenv("HOME") .. "/.config/hypr/"
-for _, name in ipairs({"theme", "monitors", "environment", "input", "general", "decoration", "animations", "keybindings", "windows", "workspaces", "autostart"}) do
+for _, name in ipairs({"theme", "monitors", "environment", "input", "general", "decoration", "keybindings", "windows", "workspaces"}) do
     dofile(base .. "modules/" .. name .. ".lua")
 end
-dofile(base .. "profile.lua")
+local set_motion = dofile(base .. "modules/animations.lua")
+assert(loadfile(base .. "profile.lua"))(set_motion)
+dofile(base .. "modules/autostart.lua")
 -- This file is user-owned and never deployed or deleted.
 local local_config = base .. "local.lua"
 local f = io.open(local_config, "r")
