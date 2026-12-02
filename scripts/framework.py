@@ -3,6 +3,7 @@
 import argparse
 import ast
 import base64
+from contextlib import contextmanager, nullcontext
 import hashlib
 import importlib.util
 import json
@@ -23,12 +24,37 @@ from common import ROOT, build, command, generated, log, packages, registry, req
 AGENT = ROOT / 'scripts/deploy/target_agent.py'
 
 
+def ssh_failure(stderr):
+    diagnostic = stderr.lower()
+    for marker, message in (
+        ('bad owner or permissions', 'OpenSSH rejected the ownership or permissions of an SSH configuration file'),
+        ('host key verification failed', 'SSH host key verification failed; verify the fingerprint at the guest console'),
+        ('remote host identification has changed', 'SSH host key changed; verify the fingerprint at the guest console'),
+        ('permission denied', 'SSH authentication failed; run make deploy for an interactive one-time sync or make dev to watch'),
+        ('connection refused', 'SSH connection refused; check sshd and the VM network or port forwarding'),
+        ('could not resolve hostname', 'SSH could not resolve the hostname; check the local target settings'),
+        ('connection timed out', 'SSH connection timed out; check the VM network or port forwarding'),
+    ):
+        if marker in diagnostic:
+            return message
+    return 'SSH disconnected or unavailable'
+
+
 def remote(t, action, **data):
     destination = (t['SSH_USER'] + '@' if t['SSH_USER'] else '') + t['SSH_HOST']
     request = dict(action=action, instance=t['INSTANCE'], target=t['TARGET_NAME'], profile=t['PROFILE'], retain=int(t['RETAIN_BACKUPS']), **data)
-    process = subprocess.run(ssh_args(t) + ['--', destination, 'python3 -c ' + shlex.quote(AGENT.read_text())], input=json.dumps(request), text=True, capture_output=True, timeout=180)
+    unknown = '; remote outcome unknown. Inspect status/logs before retrying.'
+    try:
+        process = subprocess.run(ssh_args(t) + ['--', destination, 'python3 -c ' + shlex.quote(AGENT.read_text())], input=json.dumps(request), text=True, capture_output=True, timeout=180)
+    except subprocess.TimeoutExpired as error:
+        raise ConnectionError(f'SSH {action} timed out' + (unknown if action in ('apply', 'rollback', 'reload', 'ensure') else '')) from error
     if process.returncode == 255:
-        raise ConnectionError('SSH disconnected or unavailable; remote outcome unknown. Inspect status/logs before retrying.')
+        message = f'SSH {action}: ' + ssh_failure(process.stderr)
+        if action in ('apply', 'rollback', 'reload', 'ensure'):
+            message += unknown
+        elif action in ('plan', 'prepare'):
+            message += '; live apply was not started.'
+        raise ConnectionError(message)
     require(process.returncode == 0, 'Remote failure: ' + process.stdout.strip() + ' ' + process.stderr.strip())
     response = json.loads(process.stdout)
     require(not isinstance(response, dict) or 'error' not in response, str(response))
@@ -92,15 +118,17 @@ def lint(format_only=False):
 
 def sync(t, dry=False):
     check()
-    log('DEBUG', 'Building managed deployment snapshot')
+    log('INFO', 'Checking target and comparing managed files')
     manifest, files = build(t['PROFILE'])
     preview = remote(t, 'plan', manifest=manifest)
     output(preview)
     if dry:
         return
     if not preview['changes']:
+        log('INFO', 'Managed files are current; checking desktop services')
         output(remote(t, 'ensure', components=['waybar', 'mako', 'hyprpaper']))
         return
+    log('INFO', f"Preparing staged transfer for {len(preview['changes'])} changed paths")
     prepared = remote(t, 'prepare', staging=t['STAGING_DIR'])
     require(prepared['stage'].startswith(t['STAGING_DIR'] + '/'), 'Unexpected staging response')
     require(prepared['path'].endswith('/hypr-framework/' + prepared['stage']) and prepared['path'].startswith('/'), 'Unexpected remote path')
@@ -117,7 +145,9 @@ def sync(t, dry=False):
             rsync_host = ('[' + t['SSH_HOST'] + ']') if ':' in t['SSH_HOST'] else t['SSH_HOST']
             rsync_destination = (t['SSH_USER'] + '@' if t['SSH_USER'] else '') + rsync_host
             try:
-                command(['rsync', '-rpt', '--protect-args', '-e', transport, '--', str(directory) + '/', rsync_destination + ':' + prepared['path'] + '/'], timeout=180)
+                command(['rsync', '-rpt', '--timeout=30', '--protect-args', '-e', transport, '--', str(directory) + '/', rsync_destination + ':' + prepared['path'] + '/'], timeout=180)
+            except subprocess.TimeoutExpired as error:
+                raise ConnectionError('rsync transfer timed out; live apply was not started') from error
             except subprocess.CalledProcessError as error:
                 if error.returncode in (10, 12, 30, 35, 255):
                     raise ConnectionError('rsync transport failure; live apply was not started') from error
@@ -126,6 +156,7 @@ def sync(t, dry=False):
         commit = head.stdout.strip() if head.returncode == 0 else None
         status = subprocess.run(['git', 'status', '--porcelain'], cwd=ROOT, capture_output=True, text=True)
         dirty = bool(status.stdout) if status.returncode == 0 else None
+        log('INFO', 'Validating staged files, applying managed changes and reloading affected components')
         result = remote(t, 'apply', stage=prepared['stage'], git=dict(commit=commit, dirty=dirty))
         output(result)
         log('SUCCESS', 'Managed deployment completed; inspect runtime messages for skipped checks')
@@ -182,30 +213,36 @@ def write_generated(only_stale=False):
             log('INFO', 'GENERATE ' + str(path.relative_to(ROOT)))
 
 
-def watch_connected(t, debounce, generate=False):
-    """One interactive authentication per run; no saved password or remote key edits."""
+@contextmanager
+def shared_ssh(t):
+    """Share one interactive SSH connection for the duration of a command."""
     with tempfile.TemporaryDirectory(prefix='hypr-ssh-') as name:
         socket = str(Path(name) / 'control')
         base = ssh_args(t)
         interactive = ['BatchMode=no' if arg == 'BatchMode=yes' else arg for arg in base]
         destination = (t['SSH_USER'] + '@' if t['SSH_USER'] else '') + t['SSH_HOST']
         previous = os.environ.get('HYPR_SSH_CONTROL_PATH')
+        control = base + ['-S', socket]
         try:
             log('INFO', 'Opening shared SSH connection; enter your password if requested')
-            command(interactive + ['-M', '-S', socket, '-o', 'ControlPersist=no', '-f', '-N', '--', destination], timeout=None)
+            result = subprocess.run(interactive + ['-M', '-S', socket, '-o', 'ControlPersist=no', '-f', '-N', '--', destination])
+            require(result.returncode == 0, 'Could not open the shared SSH connection; see the OpenSSH diagnostic above')
             os.environ['HYPR_SSH_CONTROL_PATH'] = socket
-            watch(t, debounce, generate)
+            yield control + ['-O', 'check', '--', destination]
         finally:
-            result = subprocess.run(base + ['-S', socket, '-O', 'exit', '--', destination], text=True, capture_output=True, timeout=10)
-            if result.returncode and Path(socket).exists():
-                log('WARN', 'Could not close shared SSH connection: ' + result.stderr.strip())
             if previous is None:
                 os.environ.pop('HYPR_SSH_CONTROL_PATH', None)
             else:
                 os.environ['HYPR_SSH_CONTROL_PATH'] = previous
+            try:
+                result = subprocess.run(control + ['-O', 'exit', '--', destination], capture_output=True, timeout=5)
+                if result.returncode and Path(socket).exists():
+                    log('WARN', 'Could not close shared SSH connection')
+            except (OSError, subprocess.TimeoutExpired):
+                log('WARN', 'Could not close shared SSH connection')
 
 
-def watch(t, debounce, generate=False):
+def watch(t, debounce, generate=False, ssh_check=None):
     require(0.05 <= debounce <= 10, 'Debounce must be between 0.05 and 10 seconds')
     require(shutil.which('inotifywait'), 'Missing inotify-tools')
     events = subprocess.Popen(['inotifywait', '-m', '-r', '-q', '-e', 'create,modify,delete,move,close_write,attrib', '--format', '%w%f', '--exclude', r'(^|/)(\.[^/]+|output|build|backups|logs)(/|$)|(~|\.swp|\.tmp|\.log)$', *[str(ROOT / d) for d in ('config','profiles','themes','packages','assets')]], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=False)
@@ -245,6 +282,8 @@ def watch(t, debounce, generate=False):
                     deployed = snapshot
                     delay = 1.0
                 except (ConnectionError, subprocess.TimeoutExpired) as error:
+                    if ssh_check and subprocess.run(ssh_check, capture_output=True, timeout=5).returncode:
+                        raise ConnectionError(f'{error} Shared SSH connection closed; restart make dev to authenticate again.') from error
                     log('WARN', str(error) + f' Retry in {delay:g}s')
                     retry = time.monotonic() + delay
                     delay = min(delay * 2, 30)
@@ -312,8 +351,8 @@ def main():
     parser.add_argument('--backup', default=os.environ.get('BACKUP') or 'latest')
     parser.add_argument('--profile', default=os.environ.get('PROFILE') or 'workstation')
     parser.add_argument('--debounce', type=float, default=float(os.environ.get('DEBOUNCE') or '0.4'))
-    parser.add_argument('--interactive', action='store_true', help='Authenticate once interactively and share SSH for this watcher run')
-    parser.add_argument('--generate', action='store_true', help='Regenerate stale Lua/theme outputs before watched deployments')
+    parser.add_argument('--interactive', action='store_true', help='Authenticate once interactively and share SSH for this command')
+    parser.add_argument('--generate', action='store_true', help='Regenerate stale Lua/theme outputs before validation and deployment')
     parser.add_argument('--dry-run', action='store_true')
     parser.add_argument('--config-only', action='store_true')
     parser.add_argument('--with-apps', action='store_true')
@@ -346,13 +385,14 @@ def main():
         print('\n'.join(sorted(names)) or 'No local targets; copy .env.example to .env')
     else:
         t = target(args.target)
-        if args.action in ('sync','plan'):
-            sync(t, args.action == 'plan' or args.dry_run)
-        elif args.action == 'dev':
-            if args.interactive:
-                watch_connected(t, args.debounce, args.generate)
-            else:
-                watch(t, args.debounce, args.generate)
+        if args.action in ('sync', 'plan', 'dev'):
+            with shared_ssh(t) if args.interactive else nullcontext() as ssh_check:
+                if args.action == 'dev':
+                    watch(t, args.debounce, args.generate, ssh_check)
+                else:
+                    if args.generate:
+                        write_generated(only_stale=True)
+                    sync(t, args.action == 'plan' or args.dry_run)
         elif args.action == 'reload':
             components = [args.component] if args.component else list(registry())
             require(set(components) <= set(registry()), 'Unknown component')

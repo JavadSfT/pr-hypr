@@ -98,7 +98,7 @@ else: sys.exit(1)
     def test_disconnected_ssh_does_not_report_success(self):
         result=self.cli('sync','--target','mock',extra_env={'FAIL_SSH':'1'})
         self.assertNotEqual(result.returncode,0)
-        self.assertIn('outcome unknown',result.stderr)
+        self.assertIn('live apply was not started',result.stderr)
         self.assertNotIn('[SUCCESS] Managed deployment',result.stderr)
         self.assertFalse(self.state.exists())
 
