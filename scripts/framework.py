@@ -119,7 +119,7 @@ def lint(format_only=False):
 def sync(t, dry=False):
     check()
     log('INFO', 'Checking target and comparing managed files')
-    manifest, files = build(t['PROFILE'])
+    manifest, files = build(t['PROFILE'], display_mode=t['VM_DISPLAY_MODE'])
     preview = remote(t, 'plan', manifest=manifest)
     output(preview)
     if dry:
@@ -345,7 +345,7 @@ def install(args):
 
 def main():
     parser = argparse.ArgumentParser(description='Hyprland desktop foundation; see make help')
-    parser.add_argument('action', choices=['doctor','check','lint','format-check','test','targets','status','dev','sync','plan','reload','backups','rollback','logs','screenshot','theme','install'])
+    parser.add_argument('action', choices=['doctor','check','lint','format-check','test','targets','status','display','dev','sync','plan','reload','backups','rollback','logs','screenshot','theme','install'])
     parser.add_argument('--target', default=os.environ.get('TARGET') or os.environ.get('HYPR_TARGET'))
     parser.add_argument('--component', default=os.environ.get('COMPONENT'))
     parser.add_argument('--backup', default=os.environ.get('BACKUP') or 'latest')
@@ -385,10 +385,12 @@ def main():
         print('\n'.join(sorted(names)) or 'No local targets; copy .env.example to .env')
     else:
         t = target(args.target)
-        if args.action in ('sync', 'plan', 'dev'):
+        if args.action in ('sync', 'plan', 'dev', 'display'):
             with shared_ssh(t) if args.interactive else nullcontext() as ssh_check:
                 if args.action == 'dev':
                     watch(t, args.debounce, args.generate, ssh_check)
+                elif args.action == 'display':
+                    output(remote(t, 'display'))
                 else:
                     if args.generate:
                         write_generated(only_stale=True)

@@ -581,6 +581,12 @@ class Worker:
             need(set(request['components']) <= set(COMPONENT_PATHS), 'Unknown component')
             with self.lock():
                 return dict(messages=reload_components(request['components'], request.get('instance', '')))
+        if action == 'display':
+            env, description = session(request.get('instance', ''))
+            monitors = json.loads(run(['hyprctl', '-j', 'monitors'], env=env).stdout) if env else []
+            need(isinstance(monitors, list), 'Unexpected hyprctl monitor response')
+            fields = ('name', 'width', 'height', 'refreshRate', 'scale', 'availableModes')
+            return dict(session=description, monitors=[{name: monitor[name] for name in fields if name in monitor} for monitor in monitors])
         if action in ('status', 'logs'):
             env, description = session(request.get('instance', ''))
             result = dict(deployment=self.previous()['id'], session=description, free_bytes=shutil.disk_usage(self.home).free)

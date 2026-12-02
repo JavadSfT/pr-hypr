@@ -102,6 +102,19 @@ else: sys.exit(1)
         self.assertNotIn('[SUCCESS] Managed deployment',result.stderr)
         self.assertFalse(self.state.exists())
 
+    def test_interactive_deploy_applies_local_vm_display_mode(self):
+        target = self.repo / 'targets/mock.conf'
+        with target.open('a') as stream:
+            stream.write('VM_DISPLAY_MODE=1920x1080@60\n')
+        result = self.cli('sync', '--target', 'mock', '--interactive', '--generate')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        profile = self.home / '.config/hypr/profile.lua'
+        self.assertIn('mode = "1920x1080@60"', profile.read_text())
+        self.assertNotIn('1920x1080', (self.repo / 'profiles/vm/profile.lua').read_text())
+        calls = [json.loads(line) for line in self.trace.read_text().splitlines()]
+        self.assertTrue(any('-N' in call and 'BatchMode=no' in call for call in calls))
+        self.assertTrue(any('-O' in call and 'exit' in call for call in calls))
+
     def test_installer_dry_run_no_side_effects_and_both_profiles(self):
         before=set(self.home.rglob('*'))
         for profile in ('vm','workstation'):

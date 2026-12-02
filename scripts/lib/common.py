@@ -36,6 +36,11 @@ def relative(value):
     return value
 
 
+def validate_display_mode(profile, mode):
+    require(not mode or (profile == 'vm' and re.fullmatch(r'[1-9][0-9]{2,4}x[1-9][0-9]{2,4}(?:@[1-9][0-9]{0,2}(?:\.[0-9]{1,3})?)?', mode)),
+            'VM_DISPLAY_MODE requires PROFILE=vm and a WIDTHxHEIGHT or WIDTHxHEIGHT@HZ mode')
+
+
 def target(name, root=ROOT):
     if name is not None:
         require(NAME.fullmatch(name or ''), 'Set TARGET or pass --target with a valid target name')
@@ -43,8 +48,8 @@ def target(name, root=ROOT):
     if name is not None and not path.exists() and not path.is_symlink():
         path = root / '.env'
     require(path.is_file() and not path.is_symlink(), f'Missing local target settings: {path}; copy .env.example to .env or configure targets/<name>.conf')
-    allowed = {'TARGET_NAME', 'SSH_HOST', 'SSH_PORT', 'SSH_USER', 'SSH_IDENTITY', 'PROFILE', 'STAGING_DIR', 'INSTANCE', 'RETAIN_BACKUPS'}
-    d = dict(SSH_PORT='22', SSH_USER='', SSH_IDENTITY='', PROFILE='vm', STAGING_DIR='staging', INSTANCE='', RETAIN_BACKUPS='10')
+    allowed = {'TARGET_NAME', 'SSH_HOST', 'SSH_PORT', 'SSH_USER', 'SSH_IDENTITY', 'PROFILE', 'STAGING_DIR', 'INSTANCE', 'RETAIN_BACKUPS', 'VM_DISPLAY_MODE'}
+    d = dict(SSH_PORT='22', SSH_USER='', SSH_IDENTITY='', PROFILE='vm', STAGING_DIR='staging', INSTANCE='', RETAIN_BACKUPS='10', VM_DISPLAY_MODE='')
     seen = set()
     for number, line in enumerate(path.read_text().splitlines(), 1):
         if not line.strip() or line.lstrip().startswith('#'):
@@ -63,6 +68,7 @@ def target(name, root=ROOT):
     require(d['SSH_USER'] != 'root', 'Root targets are forbidden')
     require(d['SSH_PORT'].isdigit() and 1 <= int(d['SSH_PORT']) <= 65535, 'Invalid SSH_PORT')
     require(d['PROFILE'] in ('vm', 'workstation'), 'Invalid PROFILE')
+    validate_display_mode(d['PROFILE'], d['VM_DISPLAY_MODE'])
     relative(d['STAGING_DIR'])
     require(d['STAGING_DIR'].split('/')[0] == 'staging', 'STAGING_DIR must be staging or a child of staging')
     require(not d['INSTANCE'] or re.fullmatch(r'[A-Za-z0-9_-]+', d['INSTANCE']), 'Invalid INSTANCE')
@@ -152,8 +158,9 @@ def generated(root=ROOT, render_lua=False):
     return result
 
 
-def build(profile, root=ROOT):
+def build(profile, root=ROOT, *, display_mode=''):
     require(profile in ('vm', 'workstation'), 'Invalid profile')
+    validate_display_mode(profile, display_mode)
     files, entries = {}, {}
     for component, spec in registry(root).items():
         relative(spec['source']); relative(spec['destination'])
@@ -190,6 +197,9 @@ def build(profile, root=ROOT):
     profile_path = root / 'profiles' / profile / 'profile.lua'
     require(not profile_path.is_symlink() and not profile_path.parent.is_symlink(), 'Profile symlinks are not supported')
     data = profile_path.read_bytes()
+    if display_mode:
+        data += ('\n-- Display mode from local deployment settings.\n'
+                 f'hl.monitor({{ output = "", mode = "{display_mode}", position = "auto", scale = 1 }})\n').encode()
     files['hypr/profile.lua'] = data
     entries['hypr/profile.lua'] = dict(component='hyprland', sha256=hashlib.sha256(data).hexdigest(), mode=0o644)
     return dict(schema=1, profile=profile, files=entries, registry=registry(root)), files

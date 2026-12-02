@@ -4,7 +4,7 @@ DEBOUNCE ?= 0.4
 BACKUP ?= latest
 export TARGET COMPONENT PROFILE BACKUP DEBOUNCE
 CLI := ./scripts/dev/framework.sh
-.PHONY: help doctor check test lint format-check targets status dev deploy sync plan reload backups rollback logs screenshot install-plan install theme generate
+.PHONY: help doctor check test lint format-check targets status display dev deploy sync plan reload backups rollback logs screenshot install-plan install theme generate
 help: ## Show commands and descriptions
 	@awk 'BEGIN {FS = ":.*## "} /^[a-z-]+:.*## / {printf "%-16s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 doctor: ## Diagnose host tools, permissions and selected target (read-only)
@@ -21,6 +21,8 @@ targets: ## List locally configured targets
 	@$(CLI) targets
 status: ## Inspect target deployment, versions, processes and session
 	@$(CLI) status
+display: ## Inspect guest resolution and available modes with interactive SSH
+	@$(CLI) display --interactive
 dev: ## Interactive initial sync and watcher; reads local .env by default
 	@./dev.sh
 deploy: ## Regenerate and deploy once with interactive SSH
