@@ -1,0 +1,5 @@
+git
+make
+shellcheck
+shfmt
+inotify-tools

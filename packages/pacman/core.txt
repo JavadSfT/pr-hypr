@@ -1,0 +1,6 @@
+bash
+coreutils
+openssh
+rsync
+python
+util-linux
