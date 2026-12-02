@@ -1,0 +1,50 @@
+# Compatibility record
+
+Documentation inspected 2026-12-02. Initial entries below were documentation/package observations; the later authorized live watcher verification is recorded separately below. Supported deployment range is deliberately **Hyprland 0.57.x, Lua**; older Hyprlang configurations and future minors are rejected until reviewed. The host can run diagnostics and installation plans without Hyprland. Source parsing requires Python >=3.10 (Ubuntu 24.04 includes 3.12); the Arch target needs Python and `luac` from `lua`.
+
+| Component | Observed version / format | Validation and runtime policy |
+|---|---|---|
+| Hyprland | Arch 0.57.2; upstream v0.57.0 Lua example | `luac -p`, feature-probed `--verify-config`; `hyprctl reload` then JSON `configerrors` |
+| Waybar | Arch 0.16.0; strict JSON subset of JSONC, GTK CSS | JSON parse, UTF-8/NUL and brace checks; selected-session SIGUSR2; visual acceptance unverified |
+| Kitty | Arch 0.51.1; kitty.conf | structural; selected-session SIGUSR1; new windows for settings requiring restart |
+| Wofi | Arch 1.5.3; key=value / GTK CSS | structural; next launch |
+| Mako | Arch 1.11.0; key=value | structural; `makoctl reload`, IPC health check |
+| Hyprpaper | Arch 0.8.5; hyprpaper.conf | framework Lua → native Hyprlang .conf; no wallpaper selected; reviewed manual restart |
+| Hyprlock | Arch 0.9.7; Hyprlang component config | framework Lua → native Hyprlang .conf; structural checks; manual launch only |
+| Hypridle | Arch 0.1.8; Hyprlang component config | framework Lua → native Hyprlang .conf; inert without listeners; reviewed manual startup/restart |
+
+Hyprland's Lua transition does not imply other hypr* components accept Lua natively. This framework now supplies Lua source functions for Hyprpaper, Hypridle and Hyprlock and generates their native `.conf` files with `make generate`; see [lua-configuration.md](lua-configuration.md). Current upstream component parser headers were rechecked on 2026-12-02 and still declare Hyprlang parsers. Sources use explicit `dofile` modules and a start event to avoid daemon duplication on reload. Start with `Hyprland --config ~/.config/hypr/hyprland.lua`; existing `hyprland.conf` requires deliberate manual migration. Running compositors must also have been launched with this Lua entrypoint. The framework cannot prove which custom entrypoint an already running session uses; verify it before live deployment. Staged verification redirects imports to the staged tree and excludes user-local overrides. Staged checking uses its own private XDG runtime directory so it also works outside a graphical login. Runtime checks include the user's `hypr/local.lua`, so errors there can trigger rollback without being repairable by managed configuration. The v0.57.0 CLI can emit a lone closing bracket for an empty JSON instance list; discovery handles that exact upstream case as no instances and rejects other malformed JSON. No running compositor means runtime checks/reload are explicitly skipped. Ambiguous instances allow deployment but skip reload until INSTANCE is selected.
+
+Official manifest entries and their source links are enumerated in [package-sources.md](package-sources.md).
+
+Only strict JSON files are currently accepted for Waybar; adding .jsonc fails explicitly until a JSONC-aware validator is implemented. JSON is a valid subset of JSONC; no `.jsonc` file is shipped and a JSONC parser is not claimed. Other components have no integrated standalone semantic checker here. Structural validation cannot certify their options. Lua syntax may be skipped on the Ubuntu host if luac is absent but is mandatory on the target.
+
+Required package groups: `packages/pacman/core.txt` and `desktop.txt`; optional developer group `development.txt`, applications `optional.txt`. Every intended official package is checked with `pacman -Si` before explicit installation. No VM-only packages enter workstation installation. AUR candidates are Google Chrome (`google-chrome`), Microsoft VS Code (`visual-studio-code-bin`), Spotify (`spotify`); their authoritative pages blocked automated access, so current availability is **unverified** and helper prompts/PKGBUILDs must be reviewed. Telegram (`telegram-desktop`) was verified in the official Extra repository and is checked again by the installer. No helper is bootstrapped automatically.
+
+## Official sources
+
+- [Hyprland v0.57.0 example and API usage](https://github.com/hyprwm/Hyprland/blob/v0.57.0/example/hyprland.lua)
+- [Hyprland CLI source and verify-config](https://github.com/hyprwm/Hyprland/blob/v0.57.0/src/main.cpp)
+- [Lua introduction](https://hypr.land/news/26_lua/), [hyprctl](https://wiki.hypr.land/configuring/core/advanced-configuration/using-hyprctl/)
+- [Arch Hyprland](https://archlinux.org/packages/extra/x86_64/hyprland/), [Waybar](https://archlinux.org/packages/extra/x86_64/waybar/), [Kitty](https://archlinux.org/packages/extra/x86_64/kitty/), [Wofi](https://archlinux.org/packages/extra/x86_64/wofi/), [Mako](https://archlinux.org/packages/extra/x86_64/mako/)
+- [Arch Hyprpaper](https://archlinux.org/packages/extra/x86_64/hyprpaper/), [Hyprlock](https://archlinux.org/packages/extra/x86_64/hyprlock/), [Hypridle](https://archlinux.org/packages/extra/x86_64/hypridle/)
+- [Waybar signal reload](https://github.com/Alexays/Waybar/wiki/Configuration), [Kitty reload](https://sw.kovidgoyal.net/kitty/conf/), [Mako control](https://github.com/emersion/mako/blob/master/doc/makoctl.1.scd)
+- [Arch package database](https://archlinux.org/packages/), [AUR Chrome](https://aur.archlinux.org/packages/google-chrome), [VS Code](https://aur.archlinux.org/packages/visual-studio-code-bin), [Spotify](https://aur.archlinux.org/packages/spotify)
+
+Package availability and component schemas change on Arch; inspect actual target `make status` and current authoritative documentation before updating the supported range. The bootstrap/installer intentionally does not configure GPU drivers, VirtualBox guest services, a display manager, audio/network/Bluetooth services, or hardware power behavior automatically.
+
+## Component parser sources checked for Lua generation
+
+- [Hyprpaper parser](https://github.com/hyprwm/hyprpaper/blob/main/src/config/ConfigManager.hpp)
+- [Hypridle parser](https://github.com/hyprwm/hypridle/blob/main/src/config/ConfigManager.hpp)
+- [Hyprlock parser](https://github.com/hyprwm/hyprlock/blob/main/src/config/ConfigManager.hpp)
+
+Framework Lua generation does not change these programs' native language support. Generation requires a Lua 5.3+ interpreter on the development host; deploying checked-in generated artifacts does not. The Arch target already includes `lua` for mandatory compositor syntax checks.
+
+## Live watcher verification — 2026-12-02
+
+An explicitly configured Arch VM was reached as a normal user and reported Hyprland 0.57.2. After owner approval, `sudo pacman -Syu --needed rsync` installed rsync and upgraded the selected system packages (Firefox and mbedtls3). The root dev.sh entrypoint authenticated once through a temporary OpenSSH master. Real rsync transfer, target luac checks, Hyprland --verify-config, managed backups, recovery, incremental watched changes and Hyprland reload were exercised successfully. A harmless Lua comment was added and restored; both revisions were observed on target and accepted without compositor configuration errors. The test watcher/master was stopped afterward.
+
+The first live run exposed an upstream empty-error representation `[""]`: the framework now ignores blank error strings while still rejecting nonempty errors and malformed response types. The initial false rejection caused file restoration; recovery and the subsequent deployment completed successfully. Regression coverage was added. This verifies the actual 0.57.2 target, not every supported patch or a physical workstation. No screenshot or complete visual acceptance test was performed; other component signal delivery remains distinct from visual acceptance.
+
+Waybar 0.16.0's official source searches `config` and `config.jsonc`, not config.json. The managed `config/waybar/config` entrypoint now includes `~/.config/waybar/config.json` so the existing strict JSON remains the source of settings without duplication. Both files are structurally validated. [Official filename/include implementation](https://github.com/Alexays/Waybar/blob/0.16.0/src/config.cpp).
