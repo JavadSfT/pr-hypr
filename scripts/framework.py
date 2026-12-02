@@ -300,17 +300,17 @@ def shared_ssh(t):
                 log('WARN', 'Could not close shared SSH connection')
 
 
-def watch(t, debounce, generate=False, ssh_check=None):
+def watch(t, debounce, generate=False, ssh_check=None, deployed=None):
     require(0.05 <= debounce <= 10, 'Debounce must be between 0.05 and 10 seconds')
     require(shutil.which('inotifywait'), 'Missing inotify-tools')
     events = subprocess.Popen(['inotifywait', '-m', '-r', '-q', '-e', 'create,modify,delete,move,close_write,attrib', '--format', '%w%f', '--exclude', r'(^|/)(\.[^/]+|output|build|backups|logs)(/|$)|(~|\.swp|\.tmp|\.log)$', *[str(ROOT / d) for d in ('config','profiles','themes','packages','assets')]], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=False)
     selector = selectors.DefaultSelector()
     selector.register(events.stdout, selectors.EVENT_READ)
     os.set_blocking(events.stdout.fileno(), False)
-    current, deployed, deadline, retry, delay = fingerprint(), None, time.monotonic(), 0.0, 1.0
+    current, deadline, retry, delay = fingerprint(), time.monotonic(), 0.0, 1.0
     package_hash = hashlib.sha256(b''.join(p.read_bytes() for p in sorted((ROOT / 'packages').rglob('*.txt')))).hexdigest()
     try:
-        log('INFO', 'WATCH monitoring managed sources; initial synchronization queued')
+        log('INFO', 'WATCH monitoring managed sources' + ('; initial synchronization queued' if deployed is None else ''))
         while True:
             require(events.poll() is None, 'inotifywait exited; check watch limits and directory permissions')
             for key, _ in selector.select(timeout=0.1):
@@ -382,8 +382,11 @@ def system_ui_bundle(enabled):
         return None
     filenames = ('greetd.toml', 'greetd.service.conf', 'pr-hypr-void.plymouth', 'watermark.png')
     files = {name: (ROOT / 'config/system-ui' / name).read_bytes() for name in filenames}
+    files['activate.py'] = (ROOT / 'scripts/lib/system_ui.py').read_bytes()
     hashes = [hashlib.sha256(data).hexdigest() for data in files.values()]
     recipe = (ROOT / 'packaging/system-ui/PKGBUILD').read_text()
+    version = hashlib.sha256((recipe + ''.join(hashes)).encode()).hexdigest()[:12]
+    recipe = recipe.replace('pkgver=1\n', f'pkgver=1.{version}\n', 1)
     recipe += '\nsha256sums=(' + ' '.join(hashes) + ')\n'
     files['PKGBUILD'] = recipe.encode()
     require(sum(len(data) for data in files.values()) <= 32 * 1024, 'System UI package payload is too large')
@@ -396,16 +399,30 @@ def provision_target(t, args):
     official, aur = package_plan(t['PROFILE'], args)
     if args.dry_run:
         output(dict(profile=t['PROFILE'], pacman=official, aur=aur, upgrade_required=True,
-                    local_package='pr-hypr-void-system-ui' if args.with_system_ui else None))
+                    local_package='pr-hypr-void-system-ui' if args.with_system_ui else None,
+                    activate_system_ui=args.full_dev))
         return
-    require(not aur or args.aur_helper is not None, 'Select an installed helper with --aur-helper yay|paru')
+    require(not aur or args.full_dev or args.aur_helper is not None, 'Select an installed helper with --aur-helper yay|paru')
     source = (ROOT / 'scripts/lib/provision.py').read_text()
     recipe = json.dumps(dict(official=official, aur=aur, helper=args.aur_helper,
-                             system_ui=system_ui_bundle(args.with_system_ui)))
+                             system_ui=system_ui_bundle(args.with_system_ui), ensure_only=args.full_dev))
     destination = (t['SSH_USER'] + '@' if t['SSH_USER'] else '') + t['SSH_HOST']
     remote_command = shlex.join(['python3', '-c', source, recipe])
+    if args.full_dev:
+        bootstrap = shlex.join(['sudo', 'pacman', '-Syu', '--needed', *official])
+        remote_command = (
+            'grep -qx ID=arch /etc/os-release && '
+            f'(command -v python3 >/dev/null || {bootstrap}) && {remote_command}'
+        )
     result = subprocess.run(ssh_args(t) + ['-t', '--', destination, remote_command])
     require(result.returncode == 0, 'Target package provisioning failed; configuration synchronization was not started')
+
+
+def activate_target_system_ui(t):
+    destination = (t['SSH_USER'] + '@' if t['SSH_USER'] else '') + t['SSH_HOST']
+    remote_command = 'sudo -- /usr/bin/python3 -I /usr/lib/pr-hypr/activate.py'
+    result = subprocess.run(ssh_args(t) + ['-t', '--', destination, remote_command])
+    require(result.returncode == 0, 'Target system UI activation failed; watcher was not started')
 
 
 def install(args):
@@ -452,6 +469,7 @@ def main():
     parser.add_argument('--generate', action='store_true', help='Regenerate stale Lua/theme outputs before validation and deployment')
     parser.add_argument('--dry-run', action='store_true')
     parser.add_argument('--config-only', action='store_true')
+    parser.add_argument('--full-dev', action='store_true', help=argparse.SUPPRESS)
     parser.add_argument('--provision', action='store_true', help='Install selected packages on the Arch target once before dev sync')
     parser.add_argument('--with-system-ui', action='store_true', help='Include greetd, tuigreet and Plymouth in the package plan')
     parser.add_argument('--with-apps', action='store_true')
@@ -464,6 +482,12 @@ def main():
     args = parser.parse_args()
     if args.action not in ('theme', 'message') and args.operation:
         parser.error('This command does not accept additional positional arguments')
+    if args.full_dev and args.action != 'dev':
+        parser.error('--full-dev is only supported by dev')
+    args.full_dev = args.full_dev and not args.config_only
+    if args.full_dev:
+        args.provision = args.with_apps = args.with_development = args.with_aur = True
+        args.with_system_ui = args.approve_upgrade = True
     if args.provision and args.action != 'dev':
         parser.error('--provision is only supported by dev')
     if args.action == 'dev' and not args.provision and any((
@@ -525,7 +549,12 @@ def main():
                         if args.generate:
                             write_generated(only_stale=True)
                         provision_target(t, args)
-                    watch(t, args.debounce, args.generate, ssh_check)
+                    deployed = None
+                    if args.full_dev:
+                        deployed = fingerprint()
+                        sync(t)
+                        activate_target_system_ui(t)
+                    watch(t, args.debounce, args.generate, ssh_check, deployed)
                 elif args.action == 'display':
                     output(remote(t, 'display'))
                 else:

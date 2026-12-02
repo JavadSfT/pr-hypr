@@ -24,7 +24,7 @@ status: ## Inspect target deployment, versions, processes and session
 	@$(CLI) status
 display: ## Inspect guest resolution and available modes with interactive SSH
 	@$(CLI) display --interactive
-dev: ## Interactive initial sync and watcher; reads local .env by default
+dev: ## Provision the development guest, activate VOID, then watch
 	@./dev.sh $(DEV_FLAGS)
 deploy: ## Regenerate and deploy once with interactive SSH
 	@$(CLI) sync --interactive --generate

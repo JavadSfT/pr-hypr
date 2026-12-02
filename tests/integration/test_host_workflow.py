@@ -29,7 +29,12 @@ class HostWorkflowTests(unittest.TestCase):
         self.tool('ssh', '''import json,os,subprocess,sys
 with open(os.environ['COMMAND_TRACE'],'a') as f: f.write(json.dumps(['ssh',*sys.argv[1:-1]])+'\\n')
 if '-N' in sys.argv or '-O' in sys.argv: sys.exit(0)
-if '-t' in sys.argv: sys.exit(2 if os.environ.get('FAIL_PROVISION') else 0)
+if '-t' in sys.argv:
+ if sys.argv[-1].startswith('sudo --'):
+  from pathlib import Path
+  if not (Path.home()/'.config/hypr/hyprland.lua').is_file(): sys.exit(3)
+  if os.environ.get('ACTIVATION_MARKER'): Path(os.environ['ACTIVATION_MARKER']).touch()
+ sys.exit(2 if os.environ.get('FAIL_PROVISION') else 0)
 if os.environ.get('FAIL_SSH') or (os.environ.get('FAIL_SSH_FILE') and os.path.exists(os.environ['FAIL_SSH_FILE'])): sys.exit(255)
 data=sys.stdin.read()
 if json.loads(data).get('action')=='apply' and os.environ.get('SLOW_APPLY_MARKER'):
@@ -117,6 +122,48 @@ else: sys.exit(1)
         self.assertEqual(set(plan['aur']), {'google-chrome', 'spotify', 'visual-studio-code-bin'})
         self.assertFalse(self.trace.exists())
         self.assertFalse(self.state.exists())
+
+    def test_make_dev_dry_run_selects_full_provisioning_without_ssh(self):
+        result = subprocess.run(
+            ['make', '--no-print-directory', 'dev', 'TARGET=mock', 'DEV_FLAGS=--dry-run'], cwd=self.repo, env=self.env,
+            capture_output=True, text=True, timeout=15,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        plan = json.loads(result.stdout)
+        self.assertTrue(plan['activate_system_ui'])
+        self.assertEqual(set(plan['aur']), {'google-chrome', 'spotify', 'visual-studio-code-bin'})
+        self.assertFalse(self.trace.exists())
+
+    def test_make_dev_activates_system_ui_after_successful_user_sync(self):
+        if not shutil.which('inotifywait'):
+            self.skipTest('inotify-tools is unavailable')
+        marker = self.base / 'activation'
+        master, slave = pty.openpty()
+        try:
+            process = subprocess.Popen(
+                ['bash', str(self.repo / 'dev.sh'), '--target', 'mock'], cwd=self.repo,
+                env=dict(self.env, ACTIVATION_MARKER=str(marker)), stdin=slave,
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            )
+            try:
+                deadline = time.monotonic() + 10
+                while not marker.exists() and process.poll() is None and time.monotonic() < deadline:
+                    time.sleep(0.05)
+                self.assertTrue(marker.exists(), 'system UI activation did not follow configuration sync')
+                self.assertTrue((self.state / 'current.json').exists())
+            finally:
+                if process.poll() is None:
+                    process.send_signal(signal.SIGTERM)
+                process.wait(timeout=10)
+        finally:
+            os.close(slave)
+            os.close(master)
+        calls = [json.loads(line) for line in self.trace.read_text().splitlines()]
+        privileged = [index for index, call in enumerate(calls) if '-t' in call]
+        transfer = next(index for index, call in enumerate(calls) if call[0] == 'rsync')
+        self.assertEqual(len(privileged), 2)
+        self.assertLess(privileged[0], transfer)
+        self.assertLess(transfer, privileged[1])
 
     def test_remote_provision_failure_stops_before_managed_sync(self):
         master, slave = pty.openpty()
@@ -253,7 +300,7 @@ else: sys.exit(1)
 
     def test_dev_entrypoint_starts_watcher_from_another_directory(self):
         (self.repo/'.env').write_text('TARGET_NAME=dotenv-vm\nSSH_HOST=mock\nPROFILE=vm\n')
-        process=subprocess.Popen(['bash',str(self.repo/'dev.sh'),'--debounce','0.05'],cwd=self.base,env=self.env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+        process=subprocess.Popen(['bash',str(self.repo/'dev.sh'),'--config-only','--debounce','0.05'],cwd=self.base,env=self.env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
         def cleanup():
             if process.poll() is None:
                 process.terminate()
@@ -287,7 +334,7 @@ else: sys.exit(1)
     def test_dev_entrypoint_regenerates_changed_lua_before_sync(self):
         interpreter=next((shutil.which(name) for name in (os.environ.get('LUA',''),'lua5.4','lua5.3','lua') if name and shutil.which(name)),None)
         if not interpreter:self.skipTest('Lua interpreter unavailable')
-        process=subprocess.Popen(['bash',str(self.repo/'dev.sh'),'--target','mock','--debounce','0.05'],cwd=self.base,env=self.env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+        process=subprocess.Popen(['bash',str(self.repo/'dev.sh'),'--config-only','--target','mock','--debounce','0.05'],cwd=self.base,env=self.env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
         def cleanup():
             if process.poll() is None:
                 process.terminate()

@@ -5,7 +5,7 @@ pkgdesc='PR-HYPR VOID Plymouth theme and greetd configuration examples'
 arch=('any')
 license=('GPL-2.0-or-later' 'LicenseRef-PR-HYPR-Local')
 depends=('plymouth' 'greetd' 'greetd-tuigreet')
-source=('greetd.toml' 'greetd.service.conf' 'pr-hypr-void.plymouth' 'watermark.png')
+source=('greetd.toml' 'greetd.service.conf' 'pr-hypr-void.plymouth' 'watermark.png' 'activate.py')
 # Content hashes are appended by the provisioning tool.
 
 package() {
@@ -13,7 +13,8 @@ package() {
     local examples="${pkgdir}/usr/share/pr-hypr/system-ui"
     local asset
 
-    install -d -m 0755 "${theme}" "${examples}"
+    install -d -m 0755 "${theme}" "${examples}" "${pkgdir}/usr/lib/pr-hypr"
+    install -m 0644 "${srcdir}/activate.py" "${pkgdir}/usr/lib/pr-hypr/activate.py"
     for asset in /usr/share/plymouth/themes/spinner/*; do
         [[ ${asset} == *.plymouth ]] && continue
         cp -a -- "${asset}" "${theme}/"
