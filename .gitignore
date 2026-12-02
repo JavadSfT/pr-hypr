@@ -1,0 +1,12 @@
+targets/*.conf
+!targets/example.conf
+.local/
+output/
+__pycache__/
+*.pyc
+*.log
+*~
+*.swp
+.env
+.env.*
+!.env.example
