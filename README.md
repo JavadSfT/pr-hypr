@@ -1,8 +1,8 @@
-# Obsidian · Hyprland Desktop
+# PR-HYPR · Hyprland Desktop
 
-A complete, version-controlled Arch Linux desktop with a gunmetal and cold steel design, modular Lua configuration, and a managed development workflow over SSH.
+An Arch Linux desktop framework with a dark industrial default theme, modular Hyprland Lua configuration, and managed development over SSH.
 
-![Obsidian gunmetal wallpaper](assets/wallpapers/gunmetal.png)
+![VOID wallpaper](themes/default/wallpaper.svg)
 
 ## Desktop
 
@@ -26,6 +26,7 @@ Keep connection settings in the ignored `.env`. See [configuration](docs/configu
 make deploy   # Apply once with interactive SSH
 make dev      # Apply and watch for changes
 make display  # Inspect the guest resolution and available modes
+./dev.sh --provision --approve-upgrade  # Install base Arch packages once, then watch
 ```
 
 The watcher authenticates once, validates the configuration, stages files, creates a backup, applies only managed paths, and activates the affected desktop components. It performs an initial reconciliation and watches subsequent changes. Missing Waybar, Mako and Hyprpaper processes are started in the selected graphical session, including when files are already current. Stop with Ctrl+C.
@@ -40,21 +41,28 @@ For a fullscreen VirtualBox guest, see [display troubleshooting](docs/troublesho
 |---|---|
 | `config/hypr/` | Compositor modules, bindings and desktop actions |
 | `config/` | Waybar, Kitty, Wofi, Mako and Hypr ecosystem settings |
-| `themes/default/theme.conf` | Shared Obsidian palette, typography and shape tokens |
-| `assets/wallpapers/` | Original bundled wallpaper |
+| `themes/default/theme.conf` | Default VOID palette, typography and shape tokens |
+| `assets/wallpapers/` | Bundled Obsidian wallpaper and asset notes |
 | `profiles/` | VM and workstation overrides |
 | `packages/` | Official and optional AUR manifests |
 
 Hyprland consumes Lua directly. Framework Lua sources for Hyprpaper, Hypridle and Hyprlock generate native `.conf` files for those programs. Edit source files rather than generated output; the watcher regenerates stale output before deployment. See [Lua configuration](docs/lua-configuration.md) and [design](docs/design.md).
 
+Preview VOID offline with `make preview`. The [system UI guide](docs/system-ui.md) covers the optional console greeter and boot splash.
+
 ## Keybindings
 
 | Shortcut | Action |
 |---|---|
-| Super+Return | Terminal |
+| Super+Return | Kitty with Arch Fastfetch and an interactive shell |
+| Super+V | Vim in Kitty |
+| Super+Shift+Return | Arch system overview in Kitty (Fastfetch) |
 | Super+D / Super+Space | Application launcher |
 | Super+E | File manager |
 | Super+Q | Close focused window |
+| Super+Arrow / Super+Shift+Arrow | Focus / move the active window |
+| Super+F / Super+T | Fullscreen / toggle floating |
+| Super+S / Super+Shift+S | Open the VOID scratchpad / send a window to it |
 | Super+1–9 | Select workspace |
 | Super+Shift+1–9 | Move focused window |
 | Super+Escape | Session and power menu |

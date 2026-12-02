@@ -1,21 +1,11 @@
 # Roadmap
 
-## Phase 01 — Foundation
+| Phase | Current work | Follow-up |
+|---|---|---|
+| Foundation | Managed installer, two target profiles, component and package declarations, staged SSH deployment, owned-file backups and rollback | Verify a fresh Arch installation and recovery on disposable hardware |
+| Design system | Single VOID palette, message catalog, original wallpaper and offline preview | Translated native prompts and visual review on a running target |
+| Desktop | Coordinated desktop components, Automatic Kitty Fastfetch with the Arch logo, lock-screen date and phrase, motion presets | Hardware-dependent Waybar indicators, system notifications, idle and suspend policy |
+| Development tooling | One-time target package provisioning, existing watcher and reload workflow, isolated tests and repository CI | Verify the new theme on the configured VM, measure compositor effects on hardware, inspect CI results |
+| System experience | Staged greetd and Plymouth assets and guest activation procedure | Verify activation, disk unlock, shutdown and recovery on hardware |
 
-Implemented infrastructure: declarative dependencies, neutral Lua baseline, two profiles, remote staged deployments, ownership, watcher, runtime discovery, component routing, validation, backups/rollback, local installer, tests, documentation and repository skills. Completion of implementation is distinct from live target acceptance; see compatibility.md and implementation-report.md. No live desktop has been verified.
-
-## Phase 02 — Design system
-
-Expand semantic tokens into advanced dark/industrial/gothic visuals, typography, icons, licensed wallpapers and theme switching. Keep generated outputs reproducible.
-
-## Phase 03 — Desktop UX
-
-Advanced Waybar, launchers, notifications, power menu, workspace indicators, lock screen and reviewed desktop scripts.
-
-## Phase 04 — Advanced shell
-
-Evaluate Quickshell or another suitable shell framework for widgets, control center, dashboard, animations and interactive theme controls. No custom shell dependency in Phase 01.
-
-## Phase 05 — Workstation migration
-
-Physical GPU/monitor profiles, power management, development applications, performance tuning and disaster recovery. Preserve hardware-independent common modules.
+The framework uses the existing Bash/Python and Lua layout. Boot/login activation and hardware migration require target verification. See [design](design.md), [compatibility](compatibility.md), and [troubleshooting](troubleshooting.md).

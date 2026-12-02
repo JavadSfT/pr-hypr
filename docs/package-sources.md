@@ -16,6 +16,8 @@ Official package pages were inspected on 2026-12-02. The installer rechecks sele
 | packages/pacman/desktop.txt | hyprland | [Package page](https://archlinux.org/packages/extra/x86_64/hyprland/) | Package page inspected |
 | packages/pacman/desktop.txt | waybar | [Package page](https://archlinux.org/packages/extra/x86_64/waybar/) | Package page inspected |
 | packages/pacman/desktop.txt | kitty | [Package page](https://archlinux.org/packages/extra/x86_64/kitty/) | Package page inspected |
+| packages/pacman/desktop.txt | vim | [Package page](https://archlinux.org/packages/extra/x86_64/vim/) | Package page inspected |
+| packages/pacman/desktop.txt | fastfetch | [Package page](https://archlinux.org/packages/extra/x86_64/fastfetch/) | Package page inspected |
 | packages/pacman/desktop.txt | wofi | [Package page](https://archlinux.org/packages/extra/x86_64/wofi/) | Package page inspected |
 | packages/pacman/desktop.txt | mako | [Package page](https://archlinux.org/packages/extra/x86_64/mako/) | Package page inspected |
 | packages/pacman/desktop.txt | hyprpaper | [Package page](https://archlinux.org/packages/extra/x86_64/hyprpaper/) | Package page inspected |
@@ -46,4 +48,9 @@ Official package pages were inspected on 2026-12-02. The installer rechecks sele
 | packages/pacman/development.txt | shellcheck | [Package page](https://archlinux.org/packages/extra/x86_64/shellcheck/) | Package page inspected |
 | packages/pacman/development.txt | shfmt | [Package page](https://archlinux.org/packages/extra/x86_64/shfmt/) | Package page inspected |
 | packages/pacman/development.txt | inotify-tools | [Package page](https://archlinux.org/packages/extra/x86_64/inotify-tools/) | Package page inspected |
+| packages/pacman/development.txt | zellij | [Package page](https://archlinux.org/packages/extra/x86_64/zellij/) | Package page inspected |
 | packages/pacman/optional.txt | telegram-desktop | [Package page](https://archlinux.org/packages/extra/x86_64/telegram-desktop/) | Package page inspected |
+
+## System UI
+
+`packages/pacman/system-ui.txt` provides the optional official build tooling, greetd, tuigreet and Plymouth. The local `pr-hypr-void-system-ui` package is built from checked-in project inputs and the installed package's spinner assets. Provisioning hashes local source files before building as the normal user. [greetd](https://archlinux.org/packages/extra/x86_64/greetd/) · [greetd-tuigreet](https://archlinux.org/packages/extra/x86_64/greetd-tuigreet/) · [Plymouth](https://archlinux.org/packages/extra/x86_64/plymouth/) · [base-devel](https://archlinux.org/packages/core/any/base-devel/).

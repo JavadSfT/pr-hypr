@@ -1,6 +1,6 @@
 # Arch bootstrap and production installation
 
-All privileged commands below are explicit owner-run commands. No installer configures disks, bootloaders, display managers, shells, sudo policy or SSH daemon settings. Prepare an already installed Arch machine and log in as a normal user with existing sudo access. Never use root SSH login.
+Package commands require explicit approval and an interactive Pacman confirmation. The user-config transaction is confined to the normal user’s configuration directory. See [system UI](system-ui.md) for guest-side greeter and splash activation. Prepare an already installed Arch machine and log in as a normal user with existing sudo access. Never use root SSH login.
 
 ```bash
 # Arch, explicit full upgrade and bootstrap dependencies:
@@ -53,6 +53,8 @@ Optional apps/developer tools:
 ./install.sh --profile workstation --with-apps --with-development --with-aur --aur-helper paru --approve-upgrade
 ```
 
+Both desktop profiles include Vim and Fastfetch. Default shells in Kitty 0.50.1+ display the built-in Arch logo at startup. Zellij is included with `--with-development` and can be launched with `zellij` from Kitty. On an existing target, make sure Vim and Fastfetch are installed before using their shortcuts.
+
 AUR apps are excluded without `--with-aur`. Only the one selected already installed helper is used, never as root. No helper is downloaded or built automatically. For a missing helper, review [the AUR procedure](https://wiki.archlinux.org/title/Arch_User_Repository) and bootstrap one yourself, for example:
 
 ```bash
@@ -67,7 +69,7 @@ makepkg -si
 
 Never run a downloaded install script blindly. Review PKGBUILDs on every install/update; helper behavior varies, and opt-in is not a claim that packages are trusted. AUR candidate availability could not be verified through protected pages during initialization.
 
-The framework does not enable NetworkManager/Bluetooth/audio services for you. If chosen after reviewing existing networking, owner-run examples are `sudo systemctl enable --now NetworkManager` and `sudo systemctl enable --now bluetooth`; PipeWire/WirePlumber are normally user socket/session activated by Arch packaging. Review before enabling competing services. No installation action is triggered by sync.
+NetworkManager and Bluetooth service enablement is a guest-side choice. If chosen after reviewing existing networking, owner-run examples are `sudo systemctl enable --now NetworkManager` and `sudo systemctl enable --now bluetooth`; PipeWire/WirePlumber are normally user socket/session activated by Arch packaging. Review before enabling competing services. No installation action is triggered by sync.
 
 From a TTY, start the configured desktop explicitly:
 
@@ -76,3 +78,16 @@ Hyprland --config "$HOME/.config/hypr/hyprland.lua"
 ```
 
 Review old `hyprland.conf` separately; the framework refuses to install over an existing legacy entrypoint. It never silently removes it. Confirm the VM's graphics support before relying on Hyprland; keep SSH/TTY access open for first deployment.
+
+## Install from the development host
+
+The target needs Arch, SSH, rsync and Python before remote provisioning. Use `./dev.sh --provision` to install packages once on that target, then perform managed sync and watch. The dry run resolves the selected target's profile without an SSH connection.
+
+```bash
+./dev.sh --provision --with-apps --with-development --with-aur \
+  --aur-helper paru --with-system-ui --dry-run
+./dev.sh --provision --with-apps --with-development --with-aur \
+  --aur-helper paru --with-system-ui --approve-upgrade
+```
+
+The already installed `paru` helper builds as the normal user and presents its package review. Declared AUR candidates are Google Chrome, Spotify and VS Code. To use `yay`, supply its name instead. The VOID system UI package installs the splash and greeter examples through makepkg and Pacman. A copy of the input files is staged with the desktop deployment. Activate them from the guest after inspecting the current login and boot configuration. [System UI](system-ui.md)

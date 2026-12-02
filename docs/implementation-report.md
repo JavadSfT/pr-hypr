@@ -2,6 +2,33 @@
 
 Initial foundation completed locally on 2026-12-02, followed by the authorized live watcher verification described below. Initial mock-only verification notes below remain historical; the follow-up records what was subsequently executed.
 
+## Single VOID desktop and package provisioning
+
+The checkout now ships one dark VOID palette and deploys a single wallpaper. Default Kitty shells run the built-in Arch Fastfetch logo and one configurable phrase before the shell starts. Hyprland uses documented 0.57 Lua animations and window navigation bindings. The VM uses short fades with blur and shadows disabled.
+
+The explicit `dev --provision` phase runs once before the normal synchronization loop. Its package plan uses the configured target profile, and the optional package groups include Google Chrome, Spotify and VS Code through the selected existing AUR helper. With `--with-system-ui`, the target builds and installs `pr-hypr-void-system-ui` as a normal user through makepkg and Pacman. It carries a native Plymouth theme and dedicated greetd/tuigreet examples. The package installs files under `/usr/share`; the target's active boot configuration and login service are activated using the guest-specific procedure.
+
+Local verification covered the full dry-run plan, a pseudo-terminal startup test for the Kitty wrapper, package staging with native spinner and password-dialog assets, and mocked SSH failure before synchronization. The configured VM returned SSH authentication failure during the read-only plan. Live package installation, native visuals and boot/login activation remain pending. [Provisioning](installation.md) · [System UI activation and recovery](system-ui.md) · [Preview](design.md).
+
+## First VOID desktop update (historical)
+
+This update adds the default VOID theme, preserves the Obsidian palette, and uses the existing per-file deployment and rollback journal to switch both colors and wallpaper. The checkout CLI in `bin/pr-hypr` discovers, inspects, validates, builds, selects and previews themes. The shared catalog contains 176 English phrases in 22 categories. Native desktop consumers include Wofi, Hyprlock and the opt-in terminal greeting. Fastfetch uses a dedicated managed preset, Waybar adds root filesystem usage, and the existing VM/workstation profiles select conservative and balanced motion respectively. The original VOID asset is an editable SVG with a 3840 × 2160 PNG export. No new runtime package is needed.
+
+Local `make check test lint format-check` passed, including 64 isolated tests. Both theme validations and installation plans passed. Chromium loaded the offline preview and populated its theme controls. An interactive Bash pseudo-terminal confirmed the optional greeting prints once and skips disabled, SSH and noninteractive cases. The new CI workflow is defined in the checkout and awaits execution on GitHub.
+
+The actual VM returned an SSH authentication failure during the read-only plan. The new theme, native compositor behavior and hardware-dependent appearance remain pending live verification. Earlier live verification below applies to the earlier configuration. Boot and display-manager integration, sound, hardware-specific status indicators and automatic idle policy remain roadmap work.
+
+After configuring a working SSH identity or agent, these commands review and apply the update to an already bootstrapped target named `arch-vm`.
+
+```bash
+make check
+make plan TARGET=arch-vm
+make sync TARGET=arch-vm
+make logs TARGET=arch-vm
+```
+
+For recovery, inspect `make backups TARGET=arch-vm` and use `make rollback TARGET=arch-vm` with the current deployment head. Stop any running watcher before rollback and align its source theme before restarting. See [theme selection and customization](design.md), [bootstrapping](installation.md), [recovery](troubleshooting.md), and the [roadmap](roadmap.md).
+
 ## One-command watcher and live verification follow-up
 
 Added executable `dev.sh` and routed `make dev` through it. The entrypoint selects a local ignored target, authenticates once interactively with OpenSSH, shares a private temporary control socket across SSH/rsync, synchronizes initially, regenerates stale Lua/theme output when needed, and watches subsequent changes. Normal termination closes the master and cleans the monitor/socket directory. No password, private key or machine address is added to tracked files; no remote authorized key is installed. `TARGET`, `HYPR_TARGET` or --target can override the default alias.

@@ -9,7 +9,7 @@ Documentation inspected 2026-12-02. Initial entries below were documentation/pac
 | Kitty | Arch 0.51.1; kitty.conf | structural; selected-session SIGUSR1; new windows for settings requiring restart |
 | Wofi | Arch 1.5.3; key=value / GTK CSS | structural; next launch |
 | Mako | Arch 1.11.0; key=value | structural; `makoctl reload`, IPC health check |
-| Hyprpaper | Arch 0.8.5; hyprpaper.conf | framework Lua → native Hyprlang .conf; no wallpaper selected; reviewed manual restart |
+| Hyprpaper | Arch 0.8.5; hyprpaper.conf | framework Lua → native Hyprlang .conf; selected-session wallpaper backend restart |
 | Hyprlock | Arch 0.9.7; Hyprlang component config | framework Lua → native Hyprlang .conf; structural checks; manual launch only |
 | Hypridle | Arch 0.1.8; Hyprlang component config | framework Lua → native Hyprlang .conf; inert without listeners; reviewed manual startup/restart |
 
@@ -18,6 +18,8 @@ Hyprland's Lua transition does not imply other hypr* components accept Lua nativ
 Official manifest entries and their source links are enumerated in [package-sources.md](package-sources.md).
 
 Only strict JSON files are currently accepted for Waybar; adding .jsonc fails explicitly until a JSONC-aware validator is implemented. JSON is a valid subset of JSONC; no `.jsonc` file is shipped and a JSONC parser is not claimed. Other components have no integrated standalone semantic checker here. Structural validation cannot certify their options. Lua syntax may be skipped on the Ubuntu host if luac is absent but is mandatory on the target.
+
+The translucent Obsidian update uses Kitty's native background opacity, RGBA notification colors in Mako, and Hyprland 0.57.0 window opacity and layer blur rules. These options were checked against the upstream references. The generated Waybar and Wofi styles also passed a local GTK 3 parser check. Appearance and keyboard shortcuts still require verification in a running Arch session. [Kitty configuration](https://sw.kovidgoyal.net/kitty/conf/#opt-kitty.background_opacity), [Mako colors](https://man.archlinux.org/man/mako.5.en#COLORS), [Hyprland window rules](https://wiki.hypr.land/0.57.0/configuring/core/rules/window-rules/), [Hyprland layer rules](https://wiki.hypr.land/0.57.0/configuring/core/rules/layer-rules/).
 
 Required package groups: `packages/pacman/core.txt` and `desktop.txt`; optional developer group `development.txt`, applications `optional.txt`. Every intended official package is checked with `pacman -Si` before explicit installation. No VM-only packages enter workstation installation. AUR candidates are Google Chrome (`google-chrome`), Microsoft VS Code (`visual-studio-code-bin`), Spotify (`spotify`); their authoritative pages blocked automated access, so current availability is **unverified** and helper prompts/PKGBUILDs must be reviewed. Telegram (`telegram-desktop`) was verified in the official Extra repository and is checked again by the installer. No helper is bootstrapped automatically.
 
@@ -52,3 +54,13 @@ Waybar 0.16.0's official source searches `config` and `config.jsonc`, not config
 ## Live VM display and theme verification — 2026-12-02
 
 VirtualBox was already fullscreen with VMSVGA, while the guest remained at 1280×800. The guest offered 1920×1080 at 60 Hz and had no `vboxservice` unit. Its local target settings selected that mode through the managed profile. On Hyprland 0.57.2, staged verification passed, runtime configuration errors were empty, and the active guest output reported 1920×1080 at scale 1. The updated theme and wallpaper were checksum-verified on the target. Waybar was running and the transaction recorded a successful swaybg restart. Visual appearance was not inspected by screenshot.
+
+## VOID theme update
+
+Wofi's search prompt and Hyprlock's label and input colors follow their native documentation. Waybar's disk module reads the filesystem rooted at `/`. The managed Fastfetch preset uses the existing official Arch package and a separate explicit JSON configuration path. Theme switching and restoration are exercised with temporary homes and mocked SSH and compositor tools. This update still requires native verification of the lock screen, Fastfetch, and wallpaper in a running Arch session.
+
+[Wofi manual](https://man.archlinux.org/man/extra/wofi/wofi.1.en), [Hyprlock documentation](https://wiki.hypr.land/hypr-ecosystem/user/hyprlock/), [Waybar disk module](https://man.archlinux.org/man/extra/waybar/waybar-disk.5.en), [Fastfetch JSON schema](https://github.com/fastfetch-cli/fastfetch/wiki/Json-Schema), [Arch Fastfetch package](https://archlinux.org/packages/extra/x86_64/fastfetch/).
+
+## Single VOID desktop and system UI
+
+The animation declarations and additional bindings use the upstream Hyprland 0.57.0 Lua example and dispatcher reference. Kitty's launch wrapper uses the default-shell indicator documented for the wrapper API, which first appeared in 0.50.1. The managed Fastfetch preset requests its built-in Arch logo. The login descriptor targets tuigreet 0.11.1. The Plymouth descriptor keeps the native two-step dialog and reuses the Arch package's spinner assets. Host structural checks and package staging do not establish native login, compositor or initramfs behavior. [Hyprland 0.57.0 example](https://github.com/hyprwm/Hyprland/blob/v0.57.0/example/hyprland.lua) · [Dispatchers](https://wiki.hypr.land/0.57.0/configuring/core/dispatchers/) · [Kitty wrapper](https://sw.kovidgoyal.net/kitty/launch.html#wrapping-the-programs-run-in-new-windows) · [Fastfetch logo configuration](https://github.com/fastfetch-cli/fastfetch/wiki/Configuration) · [tuigreet 0.11.1](https://github.com/tuigreet/tuigreet/blob/0.11.1/README.md) · [Arch Plymouth files](https://archlinux.org/packages/extra/x86_64/plymouth/files/).
