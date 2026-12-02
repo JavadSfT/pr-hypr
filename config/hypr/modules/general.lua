@@ -1,1 +1,5 @@
-hl.config({ general = { gaps_in = 4, gaps_out = 8, border_size = 2, layout = "dwindle" }, dwindle = { preserve_split = true } })
+hl.config({
+    general = { gaps_in = 6, gaps_out = 14, border_size = 2, layout = "dwindle", resize_on_border = true },
+    dwindle = { preserve_split = true },
+    misc = { disable_hyprland_logo = true },
+})

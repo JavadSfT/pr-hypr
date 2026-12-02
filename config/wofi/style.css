@@ -1,2 +1,10 @@
-window { background: #181818; color: #eeeeee; font-family: monospace; font-size: 11pt; }
-#entry:selected { background: #242424; }
+* { font-family: "Noto Sans Mono", monospace; font-size: 11pt; }
+window { background: #0d0f11; color: #d9dfe4; border: 1px solid #96a3ae; border-radius: 4px; }
+#outer-box { padding: 18px; }
+#input { background: #171b1f; color: #d9dfe4; border: 1px solid #3e474f; border-radius: 4px; padding: 12px 14px; margin-bottom: 14px; box-shadow: none; }
+#scroll { border: none; }
+#entry { padding: 10px 12px; margin: 2px 0; border-radius: 4px; }
+#entry:selected { background: #272d33; border-left: 3px solid #aebac4; }
+#text { color: #9da8b2; margin-left: 10px; }
+#text:selected { color: #d9dfe4; }
+#img { margin-right: 8px; }

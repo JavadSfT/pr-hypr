@@ -1,6 +1,7 @@
 """Self-contained remote transaction worker. Input/output JSON, no third-party modules."""
 import base64
 import contextlib
+import configparser
 import datetime
 import fcntl
 import hashlib
@@ -11,6 +12,7 @@ import re
 import shutil
 import signal
 import stat
+import struct
 import subprocess
 import sys
 import tempfile
@@ -88,7 +90,7 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else None
 
 
-COMPONENT_PATHS = {'hyprland': 'hypr', 'waybar': 'waybar', 'kitty': 'kitty', 'wofi': 'wofi', 'mako': 'mako', 'hyprpaper': 'hyprpaper', 'hyprlock': 'hypr', 'hypridle': 'hypr', 'environment': 'environment.d'}
+COMPONENT_PATHS = {'hyprland': 'hypr', 'waybar': 'waybar', 'kitty': 'kitty', 'wofi': 'wofi', 'mako': 'mako', 'hyprpaper': 'hyprpaper', 'hyprlock': 'hypr', 'hypridle': 'hypr', 'environment': 'environment.d', 'gtk': 'gtk-3.0'}
 
 
 def validate_manifest(manifest):
@@ -104,7 +106,7 @@ def validate_manifest(manifest):
             elif component == 'hypridle':
                 need(name == 'hypr/hypridle.conf', 'Unapproved idle path')
             else:
-                need(name in ('hypr/hyprland.lua', 'hypr/profile.lua') or name.startswith('hypr/modules/'), 'User-local path is protected')
+                need(name in ('hypr/hyprland.lua', 'hypr/profile.lua') or name.startswith('hypr/modules/') or name in ('hypr/scripts/power-menu.sh', 'hypr/scripts/screenshot.sh', 'hypr/scripts/wallpaper.sh'), 'User-local path is protected')
         need(re.fullmatch(r'[a-f0-9]{64}', info.get('sha256', '')), 'Invalid hash')
         need(type(info.get('mode')) is int and 0 <= info['mode'] <= 0o755 and not info['mode'] & 0o022, 'Unsafe permissions')
     return manifest
@@ -112,8 +114,18 @@ def validate_manifest(manifest):
 
 def structural(name, data):
     """Conservative text/shape checks; never a substitute for native semantics."""
+    if name.endswith('.png'):
+        need(len(data) >= 33 and len(data) <= 20 * 1024 * 1024 and data[:8] == b'\x89PNG\r\n\x1a\n' and data[12:16] == b'IHDR', 'Invalid wallpaper PNG')
+        width, height = struct.unpack('>II', data[16:24])
+        need(0 < width <= 16384 and 0 < height <= 16384, 'Invalid wallpaper dimensions')
+        return None
     text = data.decode('utf-8')
     need('\x00' not in text, f'NUL byte in configuration: {name}')
+    if name == 'hyprpaper/backend':
+        need(text.strip() in ('swaybg', 'hyprpaper'), 'Invalid wallpaper backend')
+    if name.endswith('.ini'):
+        parser = configparser.ConfigParser(interpolation=None)
+        parser.read_string(text)
     if name.endswith('.json') or name == 'waybar/config':
         json.loads(text)
     if name.endswith('.jsonc'):
@@ -175,6 +187,19 @@ def session(selection='', env=None):
     return env, 'Selected compositor ' + instance['instance']
 
 
+def user_processes(name):
+    found = []
+    for proc in Path('/proc').iterdir():
+        if not proc.name.isdigit():
+            continue
+        try:
+            if proc.stat().st_uid == os.getuid() and (proc / 'comm').read_text().strip() == name:
+                found.append(int(proc.name))
+        except OSError:
+            continue
+    return found
+
+
 def processes(name, env):
     """Signal only same-UID exact executable matches in the selected compositor."""
     matches = []
@@ -192,14 +217,75 @@ def processes(name, env):
     return matches
 
 
-def reload_components(components, selection=''):
+def wallpaper_backend():
+    path = safe(Path.home() / '.config', 'hyprpaper/backend')
+    backend = path.read_text().strip() if path.exists() else 'hyprpaper'
+    need(backend in ('hyprpaper', 'swaybg'), 'Invalid managed wallpaper backend')
+    return backend
+
+
+def start_background(name, env):
+    """Launch one daemon in the discovered session with detached, private log output."""
+    backend = wallpaper_backend() if name == 'hyprpaper' else name
+    commands = {
+        'waybar': ['waybar', '--config', str(Path.home() / '.config/waybar/config'), '--style', str(Path.home() / '.config/waybar/style.css')],
+        'mako': ['mako', '--config', str(Path.home() / '.config/mako/config')],
+        'hyprpaper': ['hyprpaper', '--config', str(Path.home() / '.config/hyprpaper/hyprpaper.conf')],
+    }
+    if name == 'hyprpaper' and backend == 'swaybg':
+        commands[name] = ['swaybg', '-i', str(Path.home() / '.config/hyprpaper/obsidian.png'), '-m', 'fill']
+    need(name in commands and shutil.which(commands[name][0]), f'{name} is missing; install declared desktop dependencies explicitly')
+    logs = safe(Path(env['XDG_RUNTIME_DIR']), 'pr-hypr')
+    logs.mkdir(mode=0o700, exist_ok=True)
+    logfile = safe(logs, name + '.log')
+    runtime_env = dict(env, XDG_CONFIG_HOME=str(Path.home() / '.config'), XDG_CURRENT_DESKTOP='Hyprland', XDG_SESSION_TYPE='wayland')
+    with logfile.open('ab') as stream:
+        child = subprocess.Popen(commands[name], env=runtime_env, stdin=subprocess.DEVNULL, stdout=stream, stderr=subprocess.STDOUT, start_new_session=True, close_fds=True)
+    started_at = time.monotonic()
+    deadline = started_at + 4
+    while time.monotonic() < deadline:
+        if child.poll() is not None:
+            raise RuntimeError(f'{name} exited during startup; inspect {logfile}: ' + logfile.read_text(errors='replace')[-1200:])
+        if time.monotonic() - started_at >= 0.5 and processes(backend, runtime_env):
+            return f'{name} [{backend}]: started in selected session (log: {logfile})'
+        time.sleep(0.1)
+    raise RuntimeError(f'{name} did not enter the selected session; inspect {logfile}')
+
+
+def stop_background(name, env):
+    for pid in processes(name, env):
+        try:
+            os.kill(pid, signal.SIGTERM)
+        except ProcessLookupError:
+            continue
+    deadline = time.monotonic() + 4
+    while processes(name, env) and time.monotonic() < deadline:
+        time.sleep(0.1)
+    need(not processes(name, env), f'{name} did not stop; refusing a duplicate daemon')
+
+
+def reload_components(components, selection='', only_missing=False):
     messages = []
     env, description = session(selection)
     messages.append(description)
     if env is None:
         return messages
     for component in sorted(components):
-        if component == 'hyprland':
+        process_name = wallpaper_backend() if component == 'hyprpaper' else component
+        if component == 'hyprpaper':
+            stop_background('swaybg' if process_name == 'hyprpaper' else 'hyprpaper', env)
+        if only_missing and component in ('waybar', 'mako', 'hyprpaper'):
+            if processes(process_name, env):
+                messages.append(component + ': already running in selected session')
+            elif component == 'mako' and user_processes('mako'):
+                messages.append('mako: another session owns notifications; startup skipped')
+            else:
+                messages.append(start_background(component, env))
+            continue
+        if component == 'hyprpaper':
+            stop_background(process_name, env)
+            messages.append(start_background(component, env))
+        elif component == 'hyprland':
             run(['hyprctl', 'reload'], env=env)
             time.sleep(0.25)
             errors = run(['hyprctl', '-j', 'configerrors'], env=env).stdout.strip()
@@ -212,15 +298,20 @@ def reload_components(components, selection=''):
         elif component in ('waybar', 'kitty'):
             pids = processes(component, env)
             if not pids:
-                messages.append(component + ': no matching session process; next launch required')
+                if component == 'waybar':
+                    messages.append(start_background(component, env))
+                else:
+                    messages.append(component + ': next terminal launch required')
             for pid in pids:
                 os.kill(pid, signal.SIGUSR2 if component == 'waybar' else signal.SIGUSR1)
             if pids:
                 messages.append(component + ': reload signal delivered; visual acceptance unverified')
         elif component == 'mako':
             if not processes('mako', env):
-                messages.append('mako: no matching selected-session process; reload skipped')
-                continue
+                if user_processes('mako'):
+                    messages.append('mako: another session owns notifications; reload skipped')
+                    continue
+                messages.append(start_background('mako', env))
             if 'DBUS_SESSION_BUS_ADDRESS' not in env:
                 messages.append('mako: user bus unavailable; reload skipped')
                 continue
@@ -289,6 +380,8 @@ class Worker:
             path = safe(stage / 'files', name)
             need(path.is_file() and digest(path) == entry['sha256'], f'Staged checksum mismatch: {name}')
             structural(name, path.read_bytes())
+            if path.suffix == '.sh':
+                run(['bash', '-n', str(path)])
             if path.suffix == '.lua':
                 need(shutil.which('luac'), 'luac is required for staged Lua syntax checks (Arch lua package)')
                 run(['luac', '-p', str(path)])
@@ -478,6 +571,12 @@ class Worker:
             return self.rollback(request)
         if action == 'backups':
             return [dict(id=p.name, status=load(p / 'metadata.json')['status']) for p in self.backups()]
+        if action == 'ensure':
+            need(set(request['components']) <= {'waybar', 'mako', 'hyprpaper'}, 'Invalid background component')
+            with self.lock():
+                need(not self.pending(), 'Recover interrupted deployment before starting components')
+                need(self.previous()['id'], 'Deploy managed configuration before starting components')
+                return dict(messages=reload_components(request['components'], request.get('instance', ''), only_missing=True))
         if action == 'reload':
             need(set(request['components']) <= set(COMPONENT_PATHS), 'Unknown component')
             with self.lock():

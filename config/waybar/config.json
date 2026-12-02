@@ -1,22 +1,81 @@
 {
   "layer": "top",
   "position": "top",
-  "height": 28,
+  "height": 36,
+  "spacing": 4,
+  "margin-top": 8,
+  "margin-left": 10,
+  "margin-right": 10,
+  "reload_style_on_change": true,
   "modules-left": [
+    "custom/brand",
     "hyprland/workspaces"
   ],
+  "modules-center": [
+    "clock"
+  ],
   "modules-right": [
+    "cpu",
+    "memory",
     "network",
     "pulseaudio",
-    "clock",
-    "tray"
+    "tray",
+    "custom/power"
   ],
+  "custom/brand": {
+    "format": "Apps",
+    "tooltip-format": "Open application launcher",
+    "on-click": "wofi --show drun"
+  },
+  "hyprland/workspaces": {
+    "format": "{name}",
+    "sort-by-number": true,
+    "on-click": "activate",
+    "persistent-workspaces": {
+      "*": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ]
+    }
+  },
   "clock": {
-    "format": "{:%a %H:%M}"
+    "format": "{:%H:%M}",
+    "format-alt": "{:%a, %d %b}",
+    "tooltip-format": "<big>{:%A, %d %B %Y}</big>"
+  },
+  "cpu": {
+    "format": "CPU {usage}%",
+    "interval": 3,
+    "tooltip": false
+  },
+  "memory": {
+    "format": "RAM {percentage}%",
+    "interval": 5
   },
   "network": {
-    "format-wifi": "{essid}",
-    "format-ethernet": "LAN",
-    "format-disconnected": "Offline"
+    "format-wifi": "NET {signalStrength}%",
+    "format-ethernet": "NET LAN",
+    "format-disconnected": "OFFLINE",
+    "tooltip-format": "{ifname}: {ipaddr}",
+    "on-click": "nm-connection-editor"
+  },
+  "pulseaudio": {
+    "format": "VOL {volume}%",
+    "format-muted": "MUTED",
+    "on-click": "pavucontrol",
+    "on-click-right": "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle",
+    "scroll-step": 5
+  },
+  "tray": {
+    "spacing": 10,
+    "icon-size": 16
+  },
+  "custom/power": {
+    "format": "⏻",
+    "tooltip-format": "Session menu",
+    "on-click": "bash \"$HOME/.config/hypr/scripts/power-menu.sh\""
   }
 }

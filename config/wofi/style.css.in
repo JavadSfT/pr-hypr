@@ -1,2 +1,10 @@
-window { background: @background@; color: @foreground@; font-family: @font_family@; font-size: @font_size@pt; }
-#entry:selected { background: @surface@; }
+* { font-family: "@font_family@", monospace; font-size: @font_size@pt; }
+window { background: @background@; color: @foreground@; border: 1px solid @active_border@; border-radius: @corner_radius@px; }
+#outer-box { padding: 18px; }
+#input { background: @surface@; color: @foreground@; border: 1px solid @border@; border-radius: @corner_radius@px; padding: 12px 14px; margin-bottom: 14px; box-shadow: none; }
+#scroll { border: none; }
+#entry { padding: 10px 12px; margin: 2px 0; border-radius: @corner_radius@px; }
+#entry:selected { background: @elevated_surface@; border-left: 3px solid @primary_accent@; }
+#text { color: @muted_foreground@; margin-left: 10px; }
+#text:selected { color: @foreground@; }
+#img { margin-right: 8px; }

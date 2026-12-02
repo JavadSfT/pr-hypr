@@ -1,0 +1,5 @@
+[Settings]
+gtk-theme-name=Adwaita-dark
+gtk-icon-theme-name=Adwaita
+gtk-font-name=@font_family@ @font_size@
+gtk-application-prefer-dark-theme=true

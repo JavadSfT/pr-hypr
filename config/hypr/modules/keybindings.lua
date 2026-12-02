@@ -8,3 +8,7 @@ hl.bind("XF86AudioMute", hl.dsp.exec_cmd("wpctl set-mute @DEFAULT_AUDIO_SINK@ to
 hl.bind("XF86MonBrightnessUp", hl.dsp.exec_cmd("brightnessctl set 5%+"))
 hl.bind("XF86MonBrightnessDown", hl.dsp.exec_cmd("brightnessctl set 5%-"))
 hl.bind("XF86AudioPlay", hl.dsp.exec_cmd("playerctl play-pause"))
+hl.bind("SUPER + Space", hl.dsp.exec_cmd("wofi --show drun"))
+hl.bind("SUPER + L", hl.dsp.exec_cmd("hyprlock"))
+hl.bind("SUPER + Escape", hl.dsp.exec_cmd('bash "$HOME/.config/hypr/scripts/power-menu.sh"'))
+hl.bind("Print", hl.dsp.exec_cmd('bash "$HOME/.config/hypr/scripts/screenshot.sh"'))

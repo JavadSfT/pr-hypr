@@ -16,7 +16,7 @@ class LuaComponentTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
-        for name in ('config', 'themes', 'profiles', 'scripts/lib'):
+        for name in ('config', 'themes', 'profiles', 'scripts/lib', 'assets'):
             shutil.copytree(ROOT / name, self.root / name)
 
     def test_editing_lua_source_rejects_stale_native_config(self):
@@ -34,7 +34,7 @@ class LuaComponentTests(unittest.TestCase):
 
     def test_native_output_edits_reject_cached_generation(self):
         output = self.root / 'config/hyprlock/hyprlock.conf'
-        output.write_text(output.read_text().replace('rgba(181818ff)', 'rgba(000000ff)'))
+        output.write_text(output.read_text() + '# manual edit\n')
         with self.assertRaisesRegex(ValueError, 'make theme'):
             common.generated(self.root)
 

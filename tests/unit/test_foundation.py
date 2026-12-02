@@ -68,7 +68,7 @@ class FoundationTests(unittest.TestCase):
         self.assertNotEqual(files['hypr/profile.lua'], other['hypr/profile.lua'])
         with self.assertRaises(ValueError):
             common.build('invalid')
-        self.assertEqual({manifest['files'][n]['component'] for n in files if files[n] != other[n]}, {'hyprland'})
+        self.assertEqual({manifest['files'][n]['component'] for n in files if files[n] != other[n]}, {'hyprland', 'hyprpaper'})
 
     def test_manifest_rejects_unmanaged_paths_and_mode(self):
         manifest, _ = common.build('vm')
@@ -103,7 +103,7 @@ class FoundationTests(unittest.TestCase):
         env = {'HYPRLAND_INSTANCE_SIGNATURE':'test', 'WAYLAND_DISPLAY':'wayland-1','DBUS_SESSION_BUS_ADDRESS':'unix:path=/run/user/1000/bus'}
         def result(args, **kw):
             return type('Result', (), {'stdout':'[]'})()
-        with patch.object(agent, 'session', return_value=(env,'selected')), patch.object(agent,'run',side_effect=result) as run, patch.object(agent,'processes',return_value=[1234]), patch.object(agent.os,'kill') as kill, patch.object(agent.time,'sleep'):
+        with patch.object(agent, 'session', return_value=(env,'selected')), patch.object(agent,'run',side_effect=result) as run, patch.object(agent,'processes',return_value=[1234]), patch.object(agent,'stop_background'), patch.object(agent,'start_background',return_value='hyprpaper: restarted'), patch.object(agent.os,'kill') as kill, patch.object(agent.time,'sleep'):
             messages = agent.reload_components(['hyprland','waybar','kitty','mako','wofi','hypridle','hyprlock','hyprpaper'])
         self.assertEqual(kill.call_count, 2)
         self.assertIn(unittest.mock.call(1234, agent.signal.SIGUSR2), kill.call_args_list)
@@ -165,7 +165,7 @@ class FoundationTests(unittest.TestCase):
 
     def test_mako_not_reloaded_across_sessions(self):
         env={'HYPRLAND_INSTANCE_SIGNATURE':'one','WAYLAND_DISPLAY':'wayland-1','DBUS_SESSION_BUS_ADDRESS':'unix:path=/run/user/1000/bus'}
-        with patch.object(agent,'session',return_value=(env,'selected')),patch.object(agent,'processes',return_value=[]),patch.object(agent,'run') as command:
+        with patch.object(agent,'session',return_value=(env,'selected')),patch.object(agent,'processes',return_value=[]),patch.object(agent,'user_processes',return_value=[9999]),patch.object(agent,'run') as command:
             messages=agent.reload_components(['mako'])
         command.assert_not_called()
         self.assertIn('reload skipped',messages[-1])

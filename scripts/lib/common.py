@@ -172,6 +172,21 @@ def build(profile, root=ROOT):
             data = p.read_bytes()
             files[dest] = data
             entries[dest] = dict(component=component, sha256=hashlib.sha256(data).hexdigest(), mode=p.stat().st_mode & 0o777 & ~0o022)
+        for asset, dest in spec.get('assets', {}).items():
+            relative(asset); relative(dest)
+            path = root / asset
+            require(asset.startswith('assets/') and not any(part.is_symlink() for part in (path, *path.parents) if part != root), 'Unsafe asset source')
+            require(path.is_file() and dest.startswith(spec['destination'] + '/') and dest not in entries, 'Invalid asset destination')
+            data = path.read_bytes()
+            files[dest] = data
+            entries[dest] = dict(component=component, sha256=hashlib.sha256(data).hexdigest(), mode=0o644)
+    backend_path = root / 'profiles' / profile / 'wallpaper.backend'
+    require(not backend_path.is_symlink(), 'Wallpaper backend source symlink rejected')
+    backend = backend_path.read_text().strip()
+    require(backend in ('swaybg', 'hyprpaper'), 'Unsupported wallpaper backend')
+    data = (backend + '\n').encode()
+    files['hyprpaper/backend'] = data
+    entries['hyprpaper/backend'] = dict(component='hyprpaper', sha256=hashlib.sha256(data).hexdigest(), mode=0o644)
     profile_path = root / 'profiles' / profile / 'profile.lua'
     require(not profile_path.is_symlink() and not profile_path.parent.is_symlink(), 'Profile symlinks are not supported')
     data = profile_path.read_bytes()

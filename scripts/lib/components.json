@@ -21,7 +21,7 @@
     "reload": "session-process-SIGUSR2",
     "restart": "manual",
     "validation": "json+css",
-    "health": "session process signal; semantic acceptance unverified",
+    "health": "selected-session process running; visual review still required",
     "graphical": true,
     "theme": true
   },
@@ -60,22 +60,31 @@
     "reload": "makoctl",
     "restart": "manual",
     "validation": "structural",
-    "health": "makoctl list",
+    "health": "selected-session process and notification IPC",
     "graphical": true,
     "theme": true
   },
   "hyprpaper": {
     "source": "config/hyprpaper",
     "destination": "hyprpaper",
-    "dependencies": [
-      "hyprpaper"
-    ],
-    "reload": "next-launch",
-    "restart": "manual",
-    "validation": "structural",
-    "health": "manual wallpaper",
+    "dependencies": [],
+    "reload": "session-targeted-restart",
+    "restart": "session-targeted",
+    "validation": "native-text+png",
+    "health": "session process running",
     "graphical": true,
-    "theme": false
+    "theme": true,
+    "assets": {
+      "assets/wallpapers/gunmetal.png": "hyprpaper/obsidian.png"
+    },
+    "profile_dependencies": {
+      "vm": [
+        "swaybg"
+      ],
+      "workstation": [
+        "hyprpaper"
+      ]
+    }
   },
   "hyprlock": {
     "source": "config/hyprlock",
@@ -113,5 +122,18 @@
     "health": "next login",
     "graphical": false,
     "theme": false
+  },
+  "gtk": {
+    "source": "config/gtk-3.0",
+    "destination": "gtk-3.0",
+    "dependencies": [
+      "gtk3"
+    ],
+    "reload": "next-launch",
+    "restart": "manual",
+    "validation": "ini",
+    "health": "next application launch",
+    "graphical": true,
+    "theme": true
   }
 }

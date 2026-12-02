@@ -52,8 +52,10 @@ def check(root=ROOT):
         require(not all_packages.intersection(entries), f'Cross-manifest package duplicates: {path}')
         all_packages.update(entries)
     for name, spec in registry(root).items():
-        require(set(spec) == {'source','destination','dependencies','reload','restart','validation','health','graphical','theme'}, f'Registry fields: {name}')
+        require(set(spec) - {'assets', 'profile_dependencies'} == {'source','destination','dependencies','reload','restart','validation','health','graphical','theme'}, f'Registry fields: {name}')
         require(set(spec['dependencies']) <= all_packages, f'Undeclared dependencies: {name}')
+        for profile_packages in spec.get('profile_dependencies', {}).values():
+            require(set(profile_packages) <= all_packages, f'Undeclared profile dependencies: {name}')
     for profile in ('vm', 'workstation'):
         manifest, files = build(profile, root)
         spec = importlib.util.spec_from_file_location('agent_validation', root / 'scripts/deploy/target_agent.py')
@@ -94,7 +96,10 @@ def sync(t, dry=False):
     manifest, files = build(t['PROFILE'])
     preview = remote(t, 'plan', manifest=manifest)
     output(preview)
-    if dry or not preview['changes']:
+    if dry:
+        return
+    if not preview['changes']:
+        output(remote(t, 'ensure', components=['waybar', 'mako', 'hyprpaper']))
         return
     prepared = remote(t, 'prepare', staging=t['STAGING_DIR'])
     require(prepared['stage'].startswith(t['STAGING_DIR'] + '/'), 'Unexpected staging response')
@@ -261,7 +266,7 @@ def install(args):
     require(args.profile in ('vm','workstation'), 'Unsupported profile')
     require(1 <= args.retain <= 1000, 'Retention must be between 1 and 1000')
     check()
-    official = packages(ROOT / 'packages/pacman/core.txt') + packages(ROOT / 'packages/pacman/desktop.txt')
+    official = packages(ROOT / 'packages/pacman/core.txt') + packages(ROOT / 'packages/pacman/desktop.txt') + packages(ROOT / 'packages/pacman' / (args.profile + '.txt'))
     aur = []
     if args.with_apps:
         official += packages(ROOT / 'packages/pacman/optional.txt')

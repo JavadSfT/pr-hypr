@@ -1,3 +1,9 @@
 show=drun
-width=480
-allow_images=false
+width=560
+height=420
+prompt=Search applications...
+allow_images=true
+image_size=24
+insensitive=true
+hide_scroll=true
+term=kitty

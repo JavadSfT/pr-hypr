@@ -3,7 +3,6 @@ waybar
 kitty
 wofi
 mako
-hyprpaper
 hyprlock
 hypridle
 thunar
@@ -26,3 +25,4 @@ pavucontrol
 brightnessctl
 playerctl
 lua
+gtk3
