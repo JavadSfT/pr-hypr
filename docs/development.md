@@ -36,8 +36,8 @@ Run `make preview` to generate the offline visual preview or `bin/pr-hypr theme 
 
 Run `make check test lint format-check` for local structure checks, isolated tests, and Bash lint and formatting. Native compositor, live SSH, boot and visual acceptance remain separate checks.
 
-## Install packages before watching
+## Provision the guest before watching
 
-Run `./dev.sh --provision --approve-upgrade` from an interactive terminal to upgrade and install the target profile's official packages before the first sync. Pass `--with-apps --with-development --with-aur --aur-helper paru` to add both application groups and their AUR packages through the installed helper. Add `--with-system-ui` to install the greeter and splash dependencies and the local VOID system UI package. Preview the package plan locally by adding `--dry-run`.
+Run `make dev` from an interactive terminal. It ensures the official and AUR packages are installed, applies the user configuration, then configures the VOID login and splash on supported guests. Pacman, sudo and AUR review prompts appear in the terminal if needed. Subsequent watch events apply user configuration changes.
 
-A package failure stops before configuration synchronization. Subsequent watch events use the normal transaction and reload path. See [installation](installation.md) for target prerequisites and [system UI](system-ui.md) for activation and recovery.
+Run `make dev DEV_FLAGS=--dry-run` to see the package plan without contacting the target. For a configuration-only watcher, run `make dev DEV_FLAGS=--config-only`. See [system UI recovery and boot support](system-ui.md).

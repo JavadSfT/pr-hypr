@@ -6,6 +6,6 @@
 | Design system | Single VOID palette, message catalog, original wallpaper and offline preview | Translated native prompts and visual review on a running target |
 | Desktop | Coordinated desktop components, Automatic Kitty Fastfetch with the Arch logo, lock-screen date and phrase, motion presets | Hardware-dependent Waybar indicators, system notifications, idle and suspend policy |
 | Development tooling | One-time target package provisioning, existing watcher and reload workflow, and isolated tests | Verify the new theme on the configured VM and measure compositor effects on hardware |
-| System experience | Staged greetd and Plymouth assets and guest activation procedure | Verify activation, disk unlock, shutdown and recovery on hardware |
+| System experience | Automatic greetd and Plymouth activation for supported guest boot layouts | Verify activation, disk unlock, shutdown and recovery on hardware |
 
 The framework uses the existing Bash/Python and Lua layout. Boot/login activation and hardware migration require target verification. See [design](design.md), [compatibility](compatibility.md), and [troubleshooting](troubleshooting.md).

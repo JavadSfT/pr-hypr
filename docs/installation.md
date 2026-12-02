@@ -1,6 +1,6 @@
 # Arch bootstrap and production installation
 
-Package commands require explicit approval and an interactive Pacman confirmation. The user-config transaction is confined to the normal user’s configuration directory. See [system UI](system-ui.md) for guest-side greeter and splash activation. Prepare an already installed Arch machine and log in as a normal user with existing sudo access. Never use root SSH login.
+Package commands require explicit approval and an interactive Pacman confirmation. The user-config transaction is confined to the normal user’s configuration directory. See [system UI](system-ui.md) for automatic guest activation and recovery. Prepare an already installed Arch machine and log in as a normal user with existing sudo access. Never use root SSH login.
 
 ```bash
 # Arch, explicit full upgrade and bootstrap dependencies:
@@ -69,7 +69,7 @@ makepkg -si
 
 Never run a downloaded install script blindly. Review PKGBUILDs on every install/update; helper behavior varies, and opt-in is not a claim that packages are trusted. AUR candidate availability could not be verified through protected pages during initialization.
 
-NetworkManager and Bluetooth service enablement is a guest-side choice. If chosen after reviewing existing networking, owner-run examples are `sudo systemctl enable --now NetworkManager` and `sudo systemctl enable --now bluetooth`; PipeWire/WirePlumber are normally user socket/session activated by Arch packaging. Review before enabling competing services. No installation action is triggered by sync.
+`make dev` configures the guest’s desktop services. PipeWire and WirePlumber use Arch’s user socket and session activation. See [system UI](system-ui.md) for network and Bluetooth behavior.
 
 From a TTY, start the configured desktop explicitly:
 
@@ -81,13 +81,6 @@ Review old `hyprland.conf` separately; the framework refuses to install over an 
 
 ## Install from the development host
 
-The target needs Arch, SSH, rsync and Python before remote provisioning. Use `./dev.sh --provision` to install packages once on that target, then perform managed sync and watch. The dry run resolves the selected target's profile without an SSH connection.
+The target needs Arch with working SSH access and sudo for the normal target user. Development startup installs Python and rsync when needed. Run `make dev` to install the profile's official packages, Chrome, Spotify and VS Code, and the VOID system UI. The command uses an existing `paru` or `yay` helper, or prepares `yay-bin` for review and installation as the normal user. Pacman and AUR review prompts use the interactive terminal.
 
-```bash
-./dev.sh --provision --with-apps --with-development --with-aur \
-  --aur-helper paru --with-system-ui --dry-run
-./dev.sh --provision --with-apps --with-development --with-aur \
-  --aur-helper paru --with-system-ui --approve-upgrade
-```
-
-The already installed `paru` helper builds as the normal user and presents its package review. Declared AUR candidates are Google Chrome, Spotify and VS Code. To use `yay`, supply its name instead. The VOID system UI package installs the splash and greeter examples through makepkg and Pacman. A copy of the input files is staged with the desktop deployment. Activate them from the guest after inspecting the current login and boot configuration. [System UI](system-ui.md)
+`make dev DEV_FLAGS=--dry-run` previews the plan without an SSH connection. The [system UI guide](system-ui.md) describes supported boot layouts and recovery.

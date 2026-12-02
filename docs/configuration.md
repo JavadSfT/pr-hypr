@@ -31,7 +31,7 @@ Both profiles use VOID and its wallpaper. See [theme and preview](design.md). Th
 
 `Super+Return` opens Kitty, `Super+V` opens Vim in Kitty, and `Super+Shift+Return` opens Fastfetch in a Kitty window that stays open after printing the system overview. `Super+D` opens the launcher, `Super+E` opens the file manager, and `Super+Q` closes the focused window. Use `Super+1–9` to select a workspace and `Super+Shift+1–9` to move the focused window.
 
-Volume, brightness and media keys call standard packaged utilities. Use `Super+L` to lock the session explicitly. The framework leaves automatic idling and NetworkManager/Bluetooth service enablement to the owner.
+Volume, brightness and media keys call standard packaged utilities. Use `Super+L` to lock the session explicitly. Development startup configures network and Bluetooth services. Automatic idle locking remains opt-in.
 
 ## Sessions
 

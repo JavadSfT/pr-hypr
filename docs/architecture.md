@@ -4,6 +4,10 @@ The host renders deterministic theme outputs, builds a SHA-256 manifest, validat
 
 A component registry defines source, destination, dependencies, validator, reload/restart/health strategy, theme consumption and graphical requirements. Registry changes require updating the remote destination allowlist and reload routing and their tests. Detection compares individual content hashes and modes, including managed deletions and profile overrides. Changes in shared theme templates generate different component files, so only consumers whose outputs change reload. Dependency changes notify the watcher but never install packages.
 
+## Development startup
+
+`make dev` uses an interactive SSH connection to ensure the selected guest's official, AUR and VOID system UI packages. It applies the normal user deployment and runs the root-owned activation program installed by the VOID package before starting the watcher. System activation uses a separate root-only recovery journal; the watcher and regular sync keep their original user-level ownership boundary.
+
 ## Transaction boundaries
 
 1. Local structural validation and remote read-only plan (SSH connectivity is checked here).

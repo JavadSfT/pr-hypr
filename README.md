@@ -2,6 +2,10 @@
 
 An Arch Linux desktop framework with a dark industrial default theme, modular Hyprland Lua configuration, and managed development over SSH.
 
+## Project status
+
+I develop this project with AI assistance. At this stage, it is a personal project for learning and enjoyment. If you choose to use it, you are responsible for how you use it and for any changes it makes to your system.
+
 ![VOID wallpaper](themes/default/wallpaper.svg)
 
 ## Desktop
@@ -24,9 +28,8 @@ Keep connection settings in the ignored `.env`. See [configuration](docs/configu
 
 ```bash
 make deploy   # Apply once with interactive SSH
-make dev      # Apply and watch for changes
+make dev      # Provision the guest, activate VOID, and watch
 make display  # Inspect the guest resolution and available modes
-./dev.sh --provision --approve-upgrade  # Install base Arch packages once, then watch
 ```
 
 The watcher authenticates once, validates the configuration, stages files, creates a backup, applies only managed paths, and activates the affected desktop components. It performs an initial reconciliation and watches subsequent changes. Missing Waybar, Mako and Hyprpaper processes are started in the selected graphical session, including when files are already current. Stop with Ctrl+C.
@@ -48,7 +51,7 @@ For a fullscreen VirtualBox guest, see [display troubleshooting](docs/troublesho
 
 Hyprland consumes Lua directly. Framework Lua sources for Hyprpaper, Hypridle and Hyprlock generate native `.conf` files for those programs. Edit source files rather than generated output; the watcher regenerates stale output before deployment. See [Lua configuration](docs/lua-configuration.md) and [design](docs/design.md).
 
-Preview VOID offline with `make preview`. The [system UI guide](docs/system-ui.md) covers the optional console greeter and boot splash.
+Preview VOID offline with `make preview`. The [system UI guide](docs/system-ui.md) explains the boot support and recovery.
 
 ## Keybindings
 
