@@ -30,11 +30,11 @@ Use `make display TARGET=arch-vm` to inspect the selected Hyprland session’s c
 
 Six repository skills are in `.agents/skills/`. Codex discovers directory-based `SKILL.md` entries with name/description YAML frontmatter; explicitly invoke `$hyprland-config`, `$desktop-components`, `$theme-development`, `$arch-dependencies`, `$remote-deployment` or `$desktop-debugging`. Start a new Codex session after creating these files so the skill catalog is refreshed; files remain directly readable in the current session. No global settings are changed. See [official skill documentation](https://developers.openai.com/codex/skills/).
 
-## Preview and CI
+## Preview and local validation
 
 Run `make preview` to generate the offline visual preview or `bin/pr-hypr theme preview void`. This writes only to the ignored `output/` directory. See [design](design.md) for source edits and theme preview.
 
-The repository workflow checks static structure, Bash lint and formatting, selected theme candidates, both installation plans and mocked deployments on Ubuntu. Native compositor, live SSH, boot and visual acceptance remain separate checks.
+Run `make check test lint format-check` for local structure checks, isolated tests, and Bash lint and formatting. Native compositor, live SSH, boot and visual acceptance remain separate checks.
 
 ## Install packages before watching
 
