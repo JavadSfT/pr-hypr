@@ -1,0 +1,117 @@
+{
+  "hyprland": {
+    "source": "config/hypr",
+    "destination": "hypr",
+    "dependencies": [
+      "hyprland"
+    ],
+    "reload": "hyprctl",
+    "restart": "manual",
+    "validation": "lua+configerrors",
+    "health": "hyprctl version",
+    "graphical": true,
+    "theme": true
+  },
+  "waybar": {
+    "source": "config/waybar",
+    "destination": "waybar",
+    "dependencies": [
+      "waybar"
+    ],
+    "reload": "session-process-SIGUSR2",
+    "restart": "manual",
+    "validation": "json+css",
+    "health": "session process signal; semantic acceptance unverified",
+    "graphical": true,
+    "theme": true
+  },
+  "kitty": {
+    "source": "config/kitty",
+    "destination": "kitty",
+    "dependencies": [
+      "kitty"
+    ],
+    "reload": "session-process-SIGUSR1",
+    "restart": "manual",
+    "validation": "structural",
+    "health": "session process signal; semantic acceptance unverified",
+    "graphical": true,
+    "theme": true
+  },
+  "wofi": {
+    "source": "config/wofi",
+    "destination": "wofi",
+    "dependencies": [
+      "wofi"
+    ],
+    "reload": "next-launch",
+    "restart": "manual",
+    "validation": "structural",
+    "health": "next launch",
+    "graphical": true,
+    "theme": true
+  },
+  "mako": {
+    "source": "config/mako",
+    "destination": "mako",
+    "dependencies": [
+      "mako"
+    ],
+    "reload": "makoctl",
+    "restart": "manual",
+    "validation": "structural",
+    "health": "makoctl list",
+    "graphical": true,
+    "theme": true
+  },
+  "hyprpaper": {
+    "source": "config/hyprpaper",
+    "destination": "hyprpaper",
+    "dependencies": [
+      "hyprpaper"
+    ],
+    "reload": "next-launch",
+    "restart": "manual",
+    "validation": "structural",
+    "health": "manual wallpaper",
+    "graphical": true,
+    "theme": false
+  },
+  "hyprlock": {
+    "source": "config/hyprlock",
+    "destination": "hypr",
+    "dependencies": [
+      "hyprlock"
+    ],
+    "reload": "next-launch",
+    "restart": "manual",
+    "validation": "structural",
+    "health": "manual lock only",
+    "graphical": true,
+    "theme": true
+  },
+  "hypridle": {
+    "source": "config/hypridle",
+    "destination": "hypr",
+    "dependencies": [
+      "hypridle"
+    ],
+    "reload": "manual-restart",
+    "restart": "manual",
+    "validation": "structural",
+    "health": "manual idle review",
+    "graphical": true,
+    "theme": false
+  },
+  "environment": {
+    "source": "config/environment.d",
+    "destination": "environment.d",
+    "dependencies": [],
+    "reload": "next-login",
+    "restart": "manual",
+    "validation": "structural",
+    "health": "next login",
+    "graphical": false,
+    "theme": false
+  }
+}
