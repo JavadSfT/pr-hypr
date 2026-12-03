@@ -69,7 +69,7 @@ makepkg -si
 
 Never run a downloaded install script blindly. Review PKGBUILDs on every install/update; helper behavior varies, and opt-in is not a claim that packages are trusted. AUR candidate availability could not be verified through protected pages during initialization.
 
-`make dev` configures the guest’s desktop services. PipeWire and WirePlumber use Arch’s user socket and session activation. See [system UI](system-ui.md) for network and Bluetooth behavior.
+The regular `./install.sh` / `make install` path does not run system UI activation or explicitly enable services, even when `--with-system-ui` installs the supporting package. Full development startup through `make dev` also configures the guest's login, supported boot splash and selected desktop services before starting the watcher. PipeWire and WirePlumber use Arch's user socket and session activation. See [compatibility](compatibility.md#regular-installation-and-full-development-startup) for the mode distinction and [system UI](system-ui.md) for network, Bluetooth and recovery behavior. Use `make dev DEV_FLAGS=--config-only` to watch user configuration without package provisioning or system activation.
 
 From a TTY, start the configured desktop explicitly:
 

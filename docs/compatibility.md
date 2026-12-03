@@ -33,7 +33,17 @@ Required package groups: `packages/pacman/core.txt` and `desktop.txt`; optional 
 - [Waybar signal reload](https://github.com/Alexays/Waybar/wiki/Configuration), [Kitty reload](https://sw.kovidgoyal.net/kitty/conf/), [Mako control](https://github.com/emersion/mako/blob/master/doc/makoctl.1.scd)
 - [Arch package database](https://archlinux.org/packages/), [AUR Chrome](https://aur.archlinux.org/packages/google-chrome), [VS Code](https://aur.archlinux.org/packages/visual-studio-code-bin), [Spotify](https://aur.archlinux.org/packages/spotify)
 
-Package availability and component schemas change on Arch; inspect actual target `make status` and current authoritative documentation before updating the supported range. The bootstrap/installer intentionally does not configure GPU drivers, VirtualBox guest services, a display manager, audio/network/Bluetooth services, or hardware power behavior automatically.
+Package availability and component schemas change on Arch; inspect actual target `make status` and current authoritative documentation before updating the supported range.
+
+## Regular installation and full development startup
+
+The regular `./install.sh` / `make install` path installs selected packages and deploys managed user configuration. It does not run system UI activation or explicitly enable system services; selecting `--with-system-ui` installs the system UI package without activating it. The SSH bootstrap commands in the [installation guide](installation.md) are manual prerequisites.
+
+`make dev` / `./dev.sh` selects full development startup. It provisions the profile's official, application, development and AUR packages plus the VOID system UI package, synchronizes user configuration, then invokes the root-owned activation program through sudo before starting the watcher. Pacman and AUR review prompts remain interactive. This activation configures greetd for the next boot, selects `graphical.target` when needed, reloads systemd, and enables Bluetooth when its unit is disabled; it starts Bluetooth only when a controller is present. NetworkManager is enabled for the next boot only when its unit is disabled and no competing network service is active or enabled. The current network connection and graphical session are preserved. PipeWire and WirePlumber rely on Arch's user socket and session activation.
+
+Plymouth activation supports recognized mkinitcpio layouts with GRUB or systemd-boot, including compatible unsigned UKIs. Unsupported or protected boot layouts leave the splash unchanged; see [system UI](system-ui.md) for exact limitations and the separate system recovery journal. Host checks and mocked tests do not establish native login or boot acceptance.
+
+`make dev DEV_FLAGS=--config-only` skips package provisioning and system activation. Regular sync/deploy and subsequent watcher events only reconcile managed user configuration; they do not install packages or rerun system activation. Neither installation mode automatically configures GPU drivers, VirtualBox guest services or hardware power behavior.
 
 ## Component parser sources checked for Lua generation
 
