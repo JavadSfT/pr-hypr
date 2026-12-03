@@ -84,4 +84,8 @@ make help
 
 Managed deployments retain preimages and a recovery journal. Read [troubleshooting](docs/troubleshooting.md) for SSH/TTY restoration, [security](docs/security.md) for ownership boundaries, and [compatibility](docs/compatibility.md) for verified versions and remaining limits. Manual remote commands use standard SSH authentication; key-based access can be configured through the installation guide.
 
-The installer supports VM/workstation profiles, dry-run, configuration-only installation and explicitly approved package upgrades. AUR packages are optional and require review. License selection remains pending the owner.
+The installer supports VM/workstation profiles, dry-run, configuration-only installation and explicitly approved package upgrades. AUR packages are optional and require review.
+
+## License
+
+This project is licensed under the [MIT License](LICENSE).

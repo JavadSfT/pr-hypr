@@ -141,7 +141,7 @@ The remaining verification/limitations are explicit:
 - State is journaled with fsynced file contents but no directory fsync power-loss guarantee. Abandoned stages and failure/restoration diagnostics are retained for manual inspection. Successful backup retention limits how far head-by-head rollback can go.
 - AUR pages denied automated access, so Chrome/VS Code/Spotify availability is unverified. Review current PKGBUILDs and helper behavior before opt-in. Telegram's official package was verified.
 - System services, drivers, display manager, login shell, partitions, bootloader, SSH daemon policy and sudo policy are never configured automatically.
-- License selection remains pending the owner. No artwork/fonts are downloaded or bundled from third parties.
+- The project is licensed under the [MIT License](../LICENSE). No artwork/fonts are downloaded or bundled from third parties.
 
 Security controls include literal parsing, strict host keys, validated paths/permissions, no broad directory deletion, no eval, no shell-sourced target files, no secret logging, no automatic privileged operations and no root AUR/graphical commands. Same-UID malicious filesystem races are outside this model; keep the trusted repository and user-owned state private. See [security](security.md).
 
