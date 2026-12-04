@@ -28,6 +28,22 @@ Required package groups: `packages/pacman/core.txt` and `desktop.txt`; optional 
 
 ## Official sources
 
+On 2026-12-04 the Kitty 0.51.1 `count-background` parser and native negative
+close-confirmation semantics were checked against the official configuration
+documentation and tagged source. The Hyprland v0.57.0 example confirms native
+spring curves and separate opacity/geometry animations. Wofi v1.5.3's tagged
+`src/wofi.c` confirms percentage dimensions are initially parsed as pixels and
+corrected by a timer after mapping; the launcher now supplies final dimensions
+from the focused output before launching Wofi. Local tests exercise normal,
+scaled, rotated, small and invalid monitor responses with substituted IPC.
+GTK 3 stylesheets are parsed separately from local structural checks. Actual
+frame pacing, Kitty prompt detection, native Wofi population time and appearance
+still need verification in an authorized target session.
+[Kitty close confirmation](https://sw.kovidgoyal.net/kitty/conf/#opt-kitty.confirm_os_window_close),
+[Kitty 0.51.1 parser](https://github.com/kovidgoyal/kitty/blob/v0.51.1/kitty/options/utils.py),
+[Hyprland 0.57.0 example](https://github.com/hyprwm/Hyprland/blob/v0.57.0/example/hyprland.lua),
+[Wofi 1.5.3 source](https://hg.sr.ht/~scoopta/wofi/tree/v1.5.3/item/src/wofi.c).
+
 The desktop layout recorder uses the Hyprland 0.57.0 JSON client fields and Dwindle layout messages, the logind shutdown property, and Kitty's directory argument. These interfaces were checked upstream on 2026-12-04. Isolated tests exercise snapshot and restore behavior with mocked IPC. Native reboot and hibernate resume still need testing on the target. [Hyprland IPC source](https://github.com/hyprwm/Hyprland/blob/v0.57.0/src/ipc/s1/Commands.cpp) · [Dwindle](https://wiki.hypr.land/0.57.0/configuring/layouts/dwindle-layout/) · [logind](https://www.freedesktop.org/software/systemd/man/latest/org.freedesktop.login1.html) · [Kitty CLI](https://sw.kovidgoyal.net/kitty/invocation/)
 
 - [Hyprland v0.57.0 example and API usage](https://github.com/hyprwm/Hyprland/blob/v0.57.0/example/hyprland.lua)

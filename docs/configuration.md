@@ -27,7 +27,7 @@ Use standard OpenSSH aliases for advanced settings; private credentials and mach
 
 Managed destinations are individual files beneath `~/.config`: hypr, waybar, kitty, wofi, mako, hyprpaper, gtk-3.0, fastfetch and environment.d. Hyprlock/hypridle configs go under hypr as expected by their defaults. Nonstandard XDG_CONFIG_HOME is unsupported: move to standard paths or extend the confinement model deliberately. A source tree symlink is rejected. Custom local compositor settings belong in `~/.config/hypr/local.lua`, loaded last and never owned by the manifest. Monitors use automatic detection by default. `VM_DISPLAY_MODE` writes the selected mode into the managed VM profile for that target. Clear the setting to return to the preferred mode and restart any running watcher after changing the value. Editing managed target files introduces drift and blocks later writes until reconciled with source or restored manually.
 
-Both profiles use VOID and its wallpaper. The VM profile uses brief fades with blur and shadows disabled. The workstation profile adds window, launcher, workspace and scratchpad transitions. See [motion presets](design.md#kitty-and-motion).
+Both profiles use VOID and its wallpaper. The VM profile uses short window-entry and opacity transitions with blur and shadows disabled. The workstation profile adds spring-based window entry, eased geometry changes, workspace slides and scratchpad transitions. See [motion presets](design.md#kitty-and-motion) for motion and terminal-close confirmation behavior.
 
 ## Keyboard controls
 
@@ -50,7 +50,8 @@ Both profiles use VOID and its wallpaper. The VM profile uses brief fades with b
 | Super+Minus / Super+Equal / Super+M | Lower volume / raise volume / mute audio |
 | Super+Shift+M | Toggle microphone mute |
 | Print or Super+Shift+P | Save and copy a screenshot |
-| Super+L / Super+Escape | Lock the session / open the session menu |
+| Super+L | Lock the session |
+| Super+O / Super+Escape | Open the card-based session menu |
 
 Dedicated media, volume and brightness keys use the packaged desktop utilities. Applications provide their own keyboard shortcuts. Automatic idle locking remains opt-in.
 
@@ -95,7 +96,7 @@ Terminal tabs, scrollback, running commands, floating windows, scratchpads and o
 
 ## Hibernate on Arch
 
-Open the session menu with `Super+Escape`. Choose **Hibernate** and confirm. The menu asks logind whether hibernation is available to the current session, then requests `systemctl hibernate`. A successful hibernate writes the system's memory image to disk and powers down. The next boot can resume the same applications, windows and workspaces.
+Open the session menu with `Super+O` or `Super+Escape`. Choose **Hibernate** and confirm. The menu asks logind whether hibernation is available to the current session, then requests `systemctl hibernate`. A successful hibernate writes the system's memory image to disk and powers down. The next boot can resume the same applications, windows and workspaces.
 
 Arch needs sufficient active disk-backed swap and a working early-boot resume path. RAM-backed zram alone cannot retain the image after power-off. The correct resume setup depends on the kernel, swap device, filesystem, encryption and initramfs. Inspect support from a local Arch session with these read-only commands:
 

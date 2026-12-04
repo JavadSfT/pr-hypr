@@ -35,6 +35,14 @@ hl.config({ decoration = { blur = { enabled = true, size = 4, passes = 1 } } })
 
 Kitty 0.50.1+ shows Fastfetch with its built-in Arch logo and a random VOID phrase before opening a default interactive shell. Programs explicitly passed to Kitty keep their existing startup behavior. Set `PR_HYPR_FASTFETCH=0` in Kitty’s launch environment to bypass the introduction, or `PR_HYPR_GREETING=0` to keep only Fastfetch.
 
+Kitty's native shell integration distinguishes an idle prompt from a running command.
+Closing an idle shell with Super+Q does not ask for confirmation. Foreground programs
+(including a running Vim, SSH, or tmux session) and background jobs still require
+confirmation through `confirm_os_window_close -1 count-background`. This setting
+also protects other native window-close requests. It does not force-kill programs
+or bypass an editor's own modified-buffer handling. New Kitty windows use the
+updated setting; unsupported shells without prompt integration may still confirm.
+
 The machine profiles choose balanced motion on workstations and VM motion on guests. To opt in to another preset, invoke the existing preset module from `~/.config/hypr/local.lua`:
 
 ```lua
@@ -44,9 +52,9 @@ set_motion("reduced")
 
 | Preset | Motion |
 |---|---|
-| Balanced | Windows open with a 250 ms scale transition and close in 160 ms. Keyboard moves and resizes take 120 ms. Workspaces slide and fade horizontally, while the scratchpad enters vertically. The launcher and other layers fade. |
-| Cinematic | Balanced transitions run 25% longer with stronger blur. |
-| VM | Short workspace, scratchpad and opacity fades. Window geometry, border transitions, blur and shadows are disabled. |
+| Balanced | Windows open with a lightly damped 340 ms spring and close in 160 ms. Keyboard moves and resizes use a separate 180 ms easing curve. Opacity enters faster than geometry. Workspaces slide and fade horizontally over 320 ms; the scratchpad enters vertically over 280 ms. Layers and popups have separate short opacity transitions. |
+| Cinematic | Balanced transitions run 15% longer, with a slightly softer spring and three blur passes. |
+| VM | Windows open with a subtle 200 ms scale transition and close in 120 ms. Workspace and scratchpad changes use short fades. Animated moves/resizes, layer geometry, border transitions, blur and shadows stay disabled. |
 | Reduced | Animation is disabled. Blur and shadows remain available. |
 | Performance | Animation, blur and shadows are disabled. |
 

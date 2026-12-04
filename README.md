@@ -11,7 +11,8 @@ I develop this project with AI assistance. At this stage, it is a personal proje
 ## Desktop
 
 - Floating Waybar status panel with persistent workspaces, clock, system metrics, audio, network and tray.
-- Original architectural wallpaper, coordinated launcher, notifications, terminal palette and lock screen.
+- Original architectural wallpaper, icon-grid application launcher, notifications, terminal palette and lock screen.
+- Six-card session menu and coordinated Thunar file manager styling and visual preferences.
 - Shared semantic theme tokens; component-specific output is generated deterministically.
 - Conservative VM profile and a separate workstation profile with subtle compositor effects.
 - Explicit application shortcuts, screenshot capture and a confirmation-based power menu.
@@ -74,11 +75,11 @@ Preview VOID offline with `make preview`. The [system UI guide](docs/system-ui.m
 | Super+Shift+1–0 / Super+Ctrl+1–0 | Move focused window with / without following |
 | Super+Tab | Return to the previous workspace on this monitor |
 | Super+Page Up / Page Down | Cycle workspaces on this monitor |
-| Super+Escape | Session and power menu, including Hibernate |
+| Super+O / Super+Escape | Card-based session and power menu, including Suspend and Hibernate |
 | Super+L | Lock explicitly |
 | Print or Super+Shift+P | Save and copy a screenshot |
 
-See [keyboard controls](docs/configuration.md#keyboard-controls) for the full map, [VS Code](docs/configuration.md#vs-code) for the themed launcher, and [desktop layout recovery](docs/configuration.md#desktop-layout-after-a-reboot) for reboot and Hibernate behavior.
+See [desktop menus and file manager](docs/desktop-menus.md) for visual configuration, [keyboard controls](docs/configuration.md#keyboard-controls) for the full map, [VS Code](docs/configuration.md#vs-code) for the themed launcher, and [desktop layout recovery](docs/configuration.md#desktop-layout-after-a-reboot) for reboot and Hibernate behavior.
 
 ## Validation and recovery
 
