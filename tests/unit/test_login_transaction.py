@@ -77,5 +77,74 @@ class LoginSyntaxTests(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0)
 
 
+class LoginTransactionTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.state = self.root / 'state'
+        self.state.mkdir()
+        self.stack = ExitStack()
+        self.addCleanup(self.stack.close)
+        names = ('GREETER', 'UNIT', 'GREETER_SCRIPT', 'SESSION_SCRIPT', 'CHECK_UNIT', 'CHECK_TIMER',
+                 'CHECK_LINK', 'ALIAS', 'DEFAULT')
+        for name in names:
+            self.stack.enter_context(patch.object(ui, name, self.root / name))
+        self.stack.enter_context(patch.object(ui, 'STATE', self.state))
+        self.stack.enter_context(patch.object(ui, 'MANAGED', tuple(getattr(ui, name) for name in names[:6])))
+        self.stack.enter_context(patch.object(ui, 'DATA', ROOT / 'config/system-ui'))
+        self.stack.enter_context(patch.object(ui, 'safe'))  # production /etc boundary tested separately
+        self.stack.enter_context(patch.object(ui, 'plan_splash', return_value=None))
+        self.stack.enter_context(patch.object(ui, 'service_changes', return_value=[]))
+        self.command = self.stack.enter_context(patch.object(ui, 'run', side_effect=self.fake_run))
+        original_is_file, original_read = Path.is_file, Path.read_text
+        def is_file(path):
+            if str(path) in ('/usr/lib/systemd/system/greetd.service', '/usr/lib/systemd/system/graphical.target'):
+                return True
+            return original_is_file(path)
+        def read(path, *args, **kw):
+            if str(path) == '/usr/lib/systemd/system/greetd.service':
+                return '[Install]\nAlias=display-manager.service\n'
+            return original_read(path, *args, **kw)
+        self.stack.enter_context(patch.object(Path, 'is_file', is_file))
+        self.stack.enter_context(patch.object(Path, 'read_text', read))
+
+    def fake_run(self, *args):
+        if args == ('systemctl', 'get-default'):
+            return 'multi-user.target\n'
+        if args[:3] == ('systemctl', 'show', 'greetd.service'):
+            return 'argv[]=/usr/bin/greetd --config /etc/greetd/pr-hypr.toml ;'
+        return ''
+
+    def assert_no_restart(self):
+        self.assertFalse(any(c.args[:2] in (('systemctl', 'restart'), ('systemctl', 'stop'), ('systemctl', 'start'))
+                             for c in self.command.call_args_list))
+
+    def test_interrupted_apply_and_rollback_retry(self):
+        ui.GREETER.write_text('old')
+        directory = ui.backup([ui.GREETER, ui.UNIT])
+        ui.GREETER.write_text('half applied')
+        ui.UNIT.write_text('partial override')
+        with patch.object(ui, 'atomic', side_effect=OSError('disk unavailable')), patch.object(ui, 'event') as log:
+            with self.assertRaises(OSError):
+                ui.rollback_transaction(directory)
+            self.assertTrue((self.state / 'pending').exists())
+            self.assertTrue(any('ROLLBACK FAILED' in c.args[0] and '--minimal' in c.args[0] for c in log.call_args_list))
+        ui.rollback_transaction(directory)
+        self.assertEqual(ui.GREETER.read_text(), 'old')
+        self.assertFalse(ui.UNIT.exists())
+        self.assertFalse((self.state / 'pending').exists())
+
+    def test_corrupt_backup_stops_before_any_restore_write(self):
+        ui.GREETER.write_text('old')
+        ui.UNIT.write_text('old unit')
+        directory = ui.backup([ui.GREETER, ui.UNIT])
+        ui.GREETER.write_text('current')
+        (directory / '1').write_text('corrupt')
+        with self.assertRaisesRegex(ValueError, 'Corrupt recovery'):
+            ui.restore(directory)
+        self.assertEqual(ui.GREETER.read_text(), 'current')
+
+
 if __name__ == '__main__':
     unittest.main()

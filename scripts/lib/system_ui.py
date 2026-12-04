@@ -3,6 +3,7 @@ import argparse
 import configparser
 from dataclasses import dataclass
 import fcntl
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -13,6 +14,7 @@ import signal
 import struct
 import subprocess
 import tempfile
+from datetime import datetime, timezone
 
 
 THEME = 'pr-hypr-void'
@@ -27,6 +29,11 @@ GREETER = Path('/etc/greetd/pr-hypr.toml')
 UNIT = Path('/etc/systemd/system/greetd.service.d/80-pr-hypr.conf')
 DATA = Path('/usr/share/pr-hypr/system-ui')
 STATE = Path('/var/lib/pr-hypr/system-ui')
+CHECK_UNIT = Path('/etc/systemd/system/pr-hypr-login-check.service')
+CHECK_TIMER = Path('/etc/systemd/system/pr-hypr-login-check.timer')
+CHECK_LINK = Path('/etc/systemd/system/timers.target.wants/pr-hypr-login-check.timer')
+RECOVERY = 'sudo /usr/bin/python3 -I /usr/lib/pr-hypr/activate.py'
+LOG_READY = False
 GREETER_SCRIPT = Path('/etc/greetd/pr-hypr-greeter.sh')
 SESSION_SCRIPT = Path('/etc/greetd/pr-hypr-session.sh')
 MANAGED = (GREETER, UNIT, GREETER_SCRIPT, SESSION_SCRIPT)
@@ -38,8 +45,13 @@ def require(condition, message):
         raise ValueError(message)
 
 
-def run(*arguments):
-    return subprocess.run(arguments, check=True, text=True, stdout=subprocess.PIPE).stdout
+def run(*arguments, include_stderr=False):
+    result = subprocess.run(arguments, text=True, capture_output=True, timeout=120)
+    if result.returncode:
+        # Do not log arbitrary stdout or environment (greetings are user data).
+        event(f'Command failed: {arguments[0]} exit={result.returncode}; inspect the service journal for details')
+        raise subprocess.CalledProcessError(result.returncode, arguments[0])
+    return result.stdout + result.stderr if include_stderr else result.stdout
 
 
 
@@ -286,7 +298,7 @@ def verify_grub(previous, candidate):
             'Generated GRUB menu did not enable the splash')
 
 
-def atomic(path, data, mode=0o644):
+def atomic(path, data, mode=0o644, owner=None):
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, name = tempfile.mkstemp(prefix='.pr-hypr-', dir=path.parent)
     try:
@@ -298,6 +310,8 @@ def atomic(path, data, mode=0o644):
                 stream.write(data)
             stream.flush()
             os.fsync(stream.fileno())
+        if owner is not None:
+            os.chown(name, *owner)
         os.chmod(name, mode)
         os.replace(name, path)
         fd = os.open(path.parent, os.O_DIRECTORY)
@@ -312,7 +326,9 @@ def atomic(path, data, mode=0o644):
 def safe(path):
     require(path.is_absolute() and '..' not in path.parts and not any(parent.is_symlink() for parent in path.parents),
             f'Unsafe system path: {path}')
-    if path in (ALIAS, DEFAULT) and path.is_symlink():
+    if path == CHECK_LINK and path.is_symlink():
+        require(os.readlink(path) == str(CHECK_TIMER), 'Unexpected login check timer link')
+    elif path in (ALIAS, DEFAULT) and path.is_symlink():
         require(path.resolve().parent == Path('/usr/lib/systemd/system'), 'Unexpected display manager alias')
     else:
         require(not path.is_symlink() and (not path.exists() or path.is_file()), f'Unexpected system path: {path}')
@@ -322,38 +338,62 @@ def backup(paths, services=()):
     directory = Path(tempfile.mkdtemp(prefix='backup-', dir=STATE))
     for path in paths:
         safe(path)
+    metadata = {}
     for index, path in enumerate(paths):
         if path.exists() or path.is_symlink():
             saved = directory / str(index)
             shutil.copy2(path, saved, follow_symlinks=False)
             if not saved.is_symlink():
+                info = path.stat()
+                metadata[str(index)] = [info.st_uid, info.st_gid, info.st_mode & 0o7777,
+                                        file_hash(saved)]
                 with saved.open('rb') as stream:
                     os.fsync(stream.fileno())
     atomic(directory / 'paths.json', json.dumps([str(path) for path in paths]).encode(), 0o600)
     atomic(directory / 'services.json', json.dumps(services).encode(), 0o600)
+    atomic(directory / 'ownership.json', json.dumps(metadata).encode(), 0o600)
     atomic(STATE / 'pending', directory.name.encode(), 0o600)
     return directory
 
 
 def set_unit_link(path, target):
+    path.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='.pr-hypr-', dir=path.parent) as name:
         link = Path(name) / path.name
         link.symlink_to(target)
         os.replace(link, path)
+    fd = os.open(path.parent, os.O_DIRECTORY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
 
 
 def restore(directory, only=None):
-    for index, name in enumerate(json.loads((directory / 'paths.json').read_text())):
+    event('Rollback from ' + str(directory))
+    metadata_file = directory / 'ownership.json'
+    metadata = json.loads(metadata_file.read_text()) if metadata_file.exists() else {}
+    paths = json.loads((directory / 'paths.json').read_text())
+    # Check every modern preimage before the first write, including missing files.
+    for index, record in metadata.items():
+        source = directory / index
+        require(source.is_file() and not source.is_symlink(), 'Missing or unsafe recovery preimage: ' + str(source))
+        if len(record) == 4:
+            require(file_hash(source) == record[3],
+                    'Corrupt recovery preimage: ' + str(source))
+    for index, name in enumerate(paths):
         path = Path(name)
         if only is not None and path not in only:
             continue
         safe(path)
         source = directory / str(index)
         if source.is_symlink():
-            require(path in (ALIAS, DEFAULT), 'Unexpected recovery symlink')
+            require(path in (ALIAS, DEFAULT, CHECK_LINK), 'Unexpected recovery symlink')
             set_unit_link(path, os.readlink(source))
         elif source.exists():
-            atomic(path, source, source.stat().st_mode & 0o777)
+            uid, gid, mode = metadata.get(str(index), [source.stat().st_uid, source.stat().st_gid,
+                                                     source.stat().st_mode & 0o7777])[:3]
+            atomic(path, source, mode, (uid, gid))
         else:
             path.unlink(missing_ok=True)
     if only is not None:
@@ -456,6 +496,58 @@ def greeter_arguments(data):
 
 
 
+def event(message):
+    line = datetime.now(timezone.utc).isoformat() + ' ' + message
+    try:
+        print(line, flush=True)
+    except BrokenPipeError:
+        pass  # An SSH disconnect must not interrupt file recovery.
+    if LOG_READY:
+        try:
+            fd = os.open(STATE / 'activation.log', os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+            with os.fdopen(fd, 'w') as stream:
+                stream.write(line + '\n')
+                stream.flush()
+                os.fsync(stream.fileno())
+        except OSError:
+            try:
+                print('WARNING: activation log could not be persisted; inspect the system journal. Recovery will continue.', flush=True)
+            except BrokenPipeError:
+                pass
+
+
+
+def file_hash(path):
+    digest = hashlib.sha256()
+    with path.open('rb') as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b''):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+
+def pointer_directory(pointer):
+    name = pointer.read_text()
+    require(re.fullmatch(r'backup-[a-zA-Z0-9_-]+', name), 'Invalid recovery point')
+    directory = STATE / name
+    require(directory.is_dir() and not directory.is_symlink(), 'Missing recovery point')
+    return directory
+
+
+
+def rollback_transaction(directory):
+    try:
+        restore(directory)
+        for marker in ('pending', 'awaiting-boot'):
+            (STATE / marker).unlink(missing_ok=True)
+        atomic(directory / 'rolled-back', b'Configuration restored; running graphical sessions preserved\n', 0o600)
+        event('Rollback completed; running display managers were not restarted')
+    except BaseException:
+        event('ROLLBACK FAILED. Keep this recovery point: ' + str(directory) + '. TTY: ' + RECOVERY + ' --rollback; or --minimal')
+        raise
+
+
+
 def activate():
     splash = plan_splash()
     run('getent', 'passwd', 'greeter')
@@ -509,14 +601,14 @@ def activate():
                 run('systemctl', 'start', unit)
         atomic(STATE / 'latest', directory.name.encode(), 0o600)
     except BaseException:
-        restore(directory)
-        (STATE / 'pending').unlink()
+        rollback_transaction(directory)
         raise
     (STATE / 'pending').unlink()
     print('VOID system activation completed. Recovery point: ' + directory.name)
 
 
 def main():
+    global LOG_READY
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--rollback', action='store_true', help='Restore the pending or latest system UI change')
     args = parser.parse_args()
@@ -525,6 +617,7 @@ def main():
     STATE.mkdir(parents=True, mode=0o700, exist_ok=True)
     require(not STATE.is_symlink() and STATE.stat().st_uid == 0 and not STATE.stat().st_mode & 0o077,
             'Unsafe system UI state directory')
+    LOG_READY = True
     with (STATE / 'lock').open('a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         pending = STATE / 'pending'
@@ -533,8 +626,7 @@ def main():
             require(pointer.is_file(), 'No system UI recovery point was recorded')
             name = pointer.read_text()
             require(re.fullmatch(r'backup-[a-zA-Z0-9_-]+', name), 'Invalid recovery point')
-            restore(STATE / name)
-            pointer.unlink()
+            rollback_transaction(STATE / name)
         else:
             require(not pending.exists(), 'An interrupted system UI change is pending recovery')
             activate()
