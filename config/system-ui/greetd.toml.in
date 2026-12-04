@@ -1,6 +1,0 @@
-[terminal]
-vt = "next"
-
-[default_session]
-command = '''/usr/bin/tuigreet --time --width 64 --greeting "@login_message@" --theme 'container=black;border=red;text=white;greet=white;prompt=white;input=white;time=gray;action=white;button=red' --cmd 'Hyprland --config "$HOME/.config/hypr/hyprland.lua"' '''
-user = "greeter"

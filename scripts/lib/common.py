@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path, PurePosixPath
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -112,6 +113,7 @@ def generated(root=ROOT, render_lua=False):
     values['opacity_hex'] = f"{round(tokens['opacity'] * 255):02x}"
     messages = message_catalog(root, name)
     values.update(native_messages(messages))
+    values['login_message_shell'] = shlex.quote(values['login_message'])
     terminal_messages = root / 'config/hypr/scripts/terminal-messages.txt'
     require(not terminal_messages.is_symlink(), 'Terminal message output symlink rejected')
     result = {terminal_messages: ''.join(line + '\n' for line in messages['terminal'])}
@@ -134,7 +136,7 @@ def generated(root=ROOT, render_lua=False):
         if render_lua:
             interpreter = next((shutil.which(name) for name in (os.environ.get('LUA', ''), 'lua5.4', 'lua5.3', 'lua') if name and shutil.which(name)), None)
             require(interpreter, 'Lua 5.3+ is required for generation; Ubuntu: sudo apt install lua5.4 (or set LUA=/path/to/lua)')
-            lua_tokens = 'return {' + ','.join('[' + json.dumps(k) + ']=' + json.dumps(v) for k, v in sorted(values.items())) + '}'
+            lua_tokens = 'return {' + ','.join('[' + json.dumps(k) + ']=' + json.dumps(v, ensure_ascii=False) for k, v in sorted(values.items())) + '}'
             process = subprocess.run([interpreter, str(driver), str(source)], input=lua_tokens, text=True, capture_output=True, timeout=5)
             require(process.returncode == 0, f'Lua generation failed for {source}: {process.stderr.strip()}')
             body = process.stdout

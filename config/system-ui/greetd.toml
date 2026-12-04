@@ -2,5 +2,5 @@
 vt = "next"
 
 [default_session]
-command = '''/usr/bin/tuigreet --time --width 64 --greeting "What remains of you on the other side?" --theme 'container=black;border=red;text=white;greet=white;prompt=white;input=white;time=gray;action=white;button=red' --cmd 'Hyprland --config "$HOME/.config/hypr/hyprland.lua"' '''
+command = "/etc/greetd/pr-hypr-greeter.sh"
 user = "greeter"

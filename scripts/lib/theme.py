@@ -92,7 +92,7 @@ def native_messages(categories):
     values = {}
     for category, default in (('launcher', 'Search applications...'), ('lock', ''), ('login', 'Sign in'), ('boot', 'Starting the system')):
         lines = categories[category]
-        if lines and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 .,!?'-]*", lines[0]):
+        if category != 'login' and lines and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 .,!?'-]*", lines[0]):
             raise ValueError(f'Unsafe native text in message category: {category}')
         values[category + '_message'] = lines[0] if lines else default
     return values

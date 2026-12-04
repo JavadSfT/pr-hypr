@@ -46,7 +46,7 @@ def install_packages(official, aur, helper, system_ui=None, run=checked_run, *, 
     if system_ui:
         with tempfile.TemporaryDirectory(prefix='pr-hypr-system-ui-') as name:
             directory = Path(name)
-            for filename in ('PKGBUILD', 'greetd.toml', 'greetd.service.conf', 'pr-hypr-void.plymouth', 'watermark.png', 'activate.py'):
+            for filename in ('PKGBUILD', 'greetd.toml', 'greetd.service.conf', 'pr-hypr-void.plymouth', 'watermark.png', 'greeter.sh', 'session.sh', 'activate.py'):
                 (directory / filename).write_bytes(base64.b64decode(system_ui[filename], validate=True))
             if ensure_only and 'pr-hypr-void-system-ui' in installed:
                 current = run(['pacman', '-Q', 'pr-hypr-void-system-ui'], capture_output=True, text=True).stdout.split()[-1]

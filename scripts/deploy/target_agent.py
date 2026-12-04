@@ -105,7 +105,8 @@ def validate_manifest(manifest):
             need(name == 'fastfetch/pr-hypr.json', 'Unapproved Fastfetch path')
         if component == 'system-ui':
             need(name in ('pr-hypr/system-ui/greetd.toml', 'pr-hypr/system-ui/pr-hypr-void.plymouth',
-                          'pr-hypr/system-ui/watermark.png', 'pr-hypr/system-ui/greetd.service.conf'),
+                          'pr-hypr/system-ui/watermark.png', 'pr-hypr/system-ui/greetd.service.conf',
+                          'pr-hypr/system-ui/greeter.sh', 'pr-hypr/system-ui/session.sh'),
                  'Unapproved system UI staging path')
         if name.startswith('hypr/'):
             if component == 'hyprlock':
@@ -142,8 +143,9 @@ def structural(name, data):
             pass
         else:
             config = tomllib.loads(text)
-            need(set(config) == {'terminal', 'default_session'}
-                 and config['default_session'].get('user') == 'greeter',
+            need(config == {'terminal': {'vt': 'next'}, 'default_session': {
+                'command': '/etc/greetd/pr-hypr-greeter.sh', 'user': 'greeter'}}
+                 and "'''" not in text and '"""' not in text,
                  'Invalid staged greetd configuration')
     if name.endswith('.json') or name == 'waybar/config':
         json.loads(text)

@@ -27,7 +27,10 @@ GREETER = Path('/etc/greetd/pr-hypr.toml')
 UNIT = Path('/etc/systemd/system/greetd.service.d/80-pr-hypr.conf')
 DATA = Path('/usr/share/pr-hypr/system-ui')
 STATE = Path('/var/lib/pr-hypr/system-ui')
-MANAGED = (GREETER, UNIT)
+GREETER_SCRIPT = Path('/etc/greetd/pr-hypr-greeter.sh')
+SESSION_SCRIPT = Path('/etc/greetd/pr-hypr-session.sh')
+MANAGED = (GREETER, UNIT, GREETER_SCRIPT, SESSION_SCRIPT)
+FILENAMES = ('greetd.toml', 'greetd.service.conf', 'greeter.sh', 'session.sh')
 
 
 def require(condition, message):
@@ -434,6 +437,25 @@ def apply_splash(splash):
     atomic(splash.stamp, splash.theme_hash.encode(), 0o600)
 
 
+def greeter_arguments(data):
+    lines = [line for line in data.decode().splitlines() if line.startswith('exec ')]
+    require(len(lines) == 1, 'Expected one greeter exec command')
+    arguments = shlex.split(lines[0])[1:]
+    require(len(arguments) == 10 and arguments[0] == '/usr/bin/tuigreet'
+            and arguments[1:4] == ['--time', '--width', '64']
+            and arguments[4] == '--greeting' and arguments[6] == '--theme'
+            and arguments[8:] == ['--cmd', str(SESSION_SCRIPT)], 'Unsupported tuigreet arguments')
+    # Conservative portable Ratatui palette; --help alone does not validate colors.
+    components = {'container', 'border', 'text', 'greet', 'prompt', 'input', 'time', 'action', 'button', 'title'}
+    colors = set('black red green yellow blue magenta cyan gray darkgray lightred lightgreen lightyellow lightblue lightmagenta lightcyan white'.split())
+    for item in arguments[7].split(';'):
+        key, separator, color = item.partition('=')
+        require(separator and key in components and (color in colors or re.fullmatch(r'#[0-9a-fA-F]{6}', color)),
+                'Unsupported tuigreet theme component/color')
+    return arguments
+
+
+
 def activate():
     splash = plan_splash()
     run('getent', 'passwd', 'greeter')
@@ -449,7 +471,7 @@ def activate():
             'The default systemd target is not a standard login target')
     graphical = Path('/usr/lib/systemd/system/graphical.target')
     require(graphical.is_file(), 'The standard graphical target is missing')
-    data = [(DATA / filename).read_bytes() for filename in ('greetd.toml', 'greetd.service.conf')]
+    data = [(DATA / filename).read_bytes() for filename in FILENAMES]
     login_current = (default_unit == 'graphical.target'
                      and ALIAS.is_symlink() and ALIAS.resolve() == manager
                      and all(path.is_file() and path.read_bytes() == value for path, value in zip(MANAGED, data)))
@@ -468,7 +490,7 @@ def activate():
                 print(f'WARNING: Plymouth boot setup was rolled back: {error}', flush=True)
         if not login_current:
             for path, value in zip(MANAGED, data):
-                atomic(path, value)
+                atomic(path, value, 0o755 if path in (GREETER_SCRIPT, SESSION_SCRIPT) else 0o644)
             previous_manager = ALIAS.resolve() if ALIAS.is_symlink() else None
             set_unit_link(ALIAS, manager)
             if default_unit == 'multi-user.target':

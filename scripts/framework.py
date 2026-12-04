@@ -380,7 +380,8 @@ def package_plan(profile, args):
 def system_ui_bundle(enabled):
     if not enabled:
         return None
-    filenames = ('greetd.toml', 'greetd.service.conf', 'pr-hypr-void.plymouth', 'watermark.png')
+    filenames = ('greetd.toml', 'greetd.service.conf', 'pr-hypr-void.plymouth', 'watermark.png',
+                 'greeter.sh', 'session.sh')
     files = {name: (ROOT / 'config/system-ui' / name).read_bytes() for name in filenames}
     files['activate.py'] = (ROOT / 'scripts/lib/system_ui.py').read_bytes()
     hashes = [hashlib.sha256(data).hexdigest() for data in files.values()]
@@ -389,7 +390,7 @@ def system_ui_bundle(enabled):
     recipe = recipe.replace('pkgver=1\n', f'pkgver=1.{version}\n', 1)
     recipe += '\nsha256sums=(' + ' '.join(hashes) + ')\n'
     files['PKGBUILD'] = recipe.encode()
-    require(sum(len(data) for data in files.values()) <= 32 * 1024, 'System UI package payload is too large')
+    require(sum(len(data) for data in files.values()) <= 64 * 1024, 'System UI package payload is too large')
     return {name: base64.b64encode(data).decode('ascii') for name, data in files.items()}
 
 

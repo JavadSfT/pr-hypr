@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import pty
 import shutil
+import shlex
 import signal
 import subprocess
 import sys
@@ -107,6 +108,20 @@ else: sys.exit(1)
         result = self.cli('theme', 'build')
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('Unsafe native text', result.stderr)
+
+    def test_custom_login_greeting_renders_with_quotes_and_unicode(self):
+        greeting = 'It\'s "alive" — Ω; $(touch INJECTED) `echo nope` $HOME \\ beyond'
+        override = self.repo / 'themes/default/messages.json'
+        override.write_text(json.dumps({'categories': {'login': [greeting]}}))
+        result = self.cli('theme', 'build')
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        script = (self.repo / 'config/system-ui/greeter.sh').read_text()
+        arguments = shlex.split(next(line for line in script.splitlines() if line.startswith('exec ')))
+        self.assertEqual(arguments[arguments.index('--greeting') + 1], greeting)
+        result = self.cli('check')
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        self.assertFalse((self.repo / 'INJECTED').exists())
+
 
     def test_dev_provision_dry_run_uses_the_target_profile_and_aur_manifests(self):
         result = self.cli('dev', '--target', 'mock', '--provision', '--approve-upgrade',
