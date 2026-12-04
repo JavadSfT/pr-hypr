@@ -9,6 +9,7 @@ import importlib.util
 import json
 import os
 import random
+import re
 from pathlib import Path
 import selectors
 import shlex
@@ -17,7 +18,9 @@ import signal
 import subprocess
 import sys
 import tempfile
+import termios
 import time
+import uuid
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / 'lib'))
 from common import ROOT, build, command, generated, log, packages, registry, require, ssh_args, target
@@ -395,35 +398,96 @@ def system_ui_bundle(enabled):
 
 
 
-def provision_target(t, args):
+def provision_target(t, args, after_provision=None):
     check()
     official, aur = package_plan(t['PROFILE'], args)
     if args.dry_run:
         output(dict(profile=t['PROFILE'], pacman=official, aur=aur, upgrade_required=True,
                     local_package='pr-hypr-void-system-ui' if args.with_system_ui else None,
-                    activate_system_ui=args.full_dev))
+                    activate_system_ui=args.full_dev, automatic_confirmation=args.yes))
         return
     require(not aur or args.full_dev or args.aur_helper is not None, 'Select an installed helper with --aur-helper yay|paru')
     source = (ROOT / 'scripts/lib/provision.py').read_text()
+    startup_token = uuid.uuid4().hex if after_provision else None
     recipe = json.dumps(dict(official=official, aur=aur, helper=args.aur_helper,
-                             system_ui=system_ui_bundle(args.with_system_ui), ensure_only=args.full_dev, assume_yes=args.yes))
+                             system_ui=system_ui_bundle(args.with_system_ui), ensure_only=args.full_dev,
+                             assume_yes=args.yes, startup_token=startup_token, sudo_authenticated=args.full_dev))
     destination = (t['SSH_USER'] + '@' if t['SSH_USER'] else '') + t['SSH_HOST']
     remote_command = shlex.join(['python3', '-c', source, recipe])
     if args.full_dev:
-        bootstrap = shlex.join(['sudo', 'pacman', '-Syu', '--needed', *official])
+        bootstrap = shlex.join(['sudo', '-n', 'pacman', '-Syu', '--needed', *(['--noconfirm'] if args.yes else []), *official])
         remote_command = (
-            'grep -qx ID=arch /etc/os-release && '
-            f'(command -v python3 >/dev/null || {bootstrap}) && {remote_command}'
+            'grep -qx ID=arch /etc/os-release || exit 2; '
+            '[ "$(id -u)" -ne 0 ] || { printf \'%s\\n\' \'Run provisioning as a normal user\' >&2; exit 2; }; '
+            'sudo -v || exit; '
+            '(while sudo -n -v >/dev/null 2>&1; do sleep 30; done) & '
+            'pr_hypr_bootstrap_keeper=$!; '
+            'trap \'kill "$pr_hypr_bootstrap_keeper" 2>/dev/null; '
+            'wait "$pr_hypr_bootstrap_keeper" 2>/dev/null; sudo -k\' EXIT; '
+            'trap \'exit 130\' HUP INT TERM; '
+            'if ! command -v python3 >/dev/null; then '
+            f'{bootstrap} || exit; fi; {remote_command}'
         )
+    if after_provision:
+        return development_startup(t, remote_command, startup_token, after_provision)
     result = subprocess.run(ssh_args(t) + ['-t', '--', destination, remote_command])
     require(result.returncode == 0, 'Target package provisioning failed; configuration synchronization was not started')
 
 
-def activate_target_system_ui(t):
+def development_startup(t, remote_command, token, synchronize):
+    """Provision and activate on one remote TTY, around the normal managed sync."""
     destination = (t['SSH_USER'] + '@' if t['SSH_USER'] else '') + t['SSH_HOST']
-    remote_command = 'sudo -- /usr/bin/python3 -I /usr/lib/pr-hypr/activate.py'
-    result = subprocess.run(ssh_args(t) + ['-t', '--', destination, remote_command])
-    require(result.returncode == 0, 'Target system UI activation failed; watcher was not started')
+    terminal = sys.stdin.fileno() if sys.stdin.isatty() else None
+    original_terminal = termios.tcgetattr(terminal) if terminal is not None else None
+    process = subprocess.Popen(ssh_args(t) + ['-t', '--', destination, remote_command], stdout=subprocess.PIPE)
+    synchronized, pending = False, b''
+    marker = re.compile(rb'PR_HYPR_READY:' + token.encode() + rb':(/tmp/pr-hypr-startup-[A-Za-z0-9_-]+)\r?\n')
+    try:
+        while chunk := process.stdout.read1(4096):
+            # stdin belongs to SSH throughout; this code never reads passwords.
+            sys.stdout.buffer.write(chunk)
+            sys.stdout.buffer.flush()
+            pending = (pending + chunk)[-8192:]
+            match = marker.search(pending)
+            if match and not synchronized:
+                # SSH owns input in raw mode; host sync needs normal output modes.
+                ssh_terminal = termios.tcgetattr(terminal) if terminal is not None else None
+                if terminal is not None:
+                    termios.tcsetattr(terminal, termios.TCSANOW, original_terminal)
+                try:
+                    synchronize()
+                finally:
+                    if terminal is not None:
+                        termios.tcsetattr(terminal, termios.TCSANOW, ssh_terminal)
+                directory = match[1].decode('ascii')
+                continuation = (
+                    'import os,sys\nfrom pathlib import Path\np=Path(sys.argv[1])\ns=p.stat()\n'
+                    'if p.is_symlink() or s.st_uid!=os.getuid() or s.st_mode & 0o077:\n'
+                    ' raise SystemExit("Unsafe startup continuation directory")\n'
+                    'with (p/"continue.tmp").open("x") as stream:\n stream.write(sys.argv[2])\n'
+                    '(p/"continue.tmp").replace(p/"continue")\n'
+                )
+                command(ssh_args(t) + ['--', destination,
+                        shlex.join(['python3', '-c', continuation, directory, token])], stdin=subprocess.DEVNULL)
+                synchronized = True
+        result = process.wait()
+        require(result == 0, 'Target system UI activation failed; watcher was not started' if synchronized
+                else 'Target package provisioning failed; configuration synchronization was not started')
+        require(synchronized, 'Target did not request managed sync; system UI activation was not attempted')
+    finally:
+        try:
+            process.stdout.close()
+            if process.poll() is None:
+                process.terminate()
+                try:
+                    process.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.wait(timeout=5)
+        finally:
+            if terminal is not None:
+                termios.tcsetattr(terminal, termios.TCSANOW, original_terminal)
+
 
 
 def install(args):
@@ -542,7 +606,7 @@ def main():
             require(not args.config_only, 'Use plain dev for configuration-only synchronization')
             if args.dry_run:
                 return provision_target(t, args)
-            require(args.approve_upgrade, 'Package provisioning requires --approve-upgrade ; --yes selects automatic confirmation')
+            require(args.approve_upgrade, 'Package provisioning requires --approve-upgrade; --yes selects automatic confirmation')
             require(sys.stdin.isatty(), 'Run dev --provision from an interactive terminal')
             require(shutil.which('inotifywait'), 'Missing inotify-tools')
         if args.action in ('sync', 'plan', 'dev', 'display'):
@@ -550,15 +614,13 @@ def main():
                 if args.action == 'dev':
                     if args.dry_run:
                         return sync(t, dry=True)
+                    deployed = None
                     if args.provision:
                         if args.generate:
                             write_generated(only_stale=True)
-                        provision_target(t, args)
-                    deployed = None
-                    if args.full_dev:
-                        deployed = fingerprint()
-                        sync(t)
-                        activate_target_system_ui(t)
+                        if args.full_dev:
+                            deployed = fingerprint()
+                        provision_target(t, args, (lambda: sync(t)) if args.full_dev else None)
                     watch(t, args.debounce, args.generate, ssh_check, deployed)
                 elif args.action == 'display':
                     output(remote(t, 'display'))

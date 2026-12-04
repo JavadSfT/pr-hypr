@@ -10,6 +10,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import termios
 import time
 import unittest
 from unittest.mock import patch
@@ -31,14 +32,30 @@ class HostWorkflowTests(unittest.TestCase):
 with open(os.environ['COMMAND_TRACE'],'a') as f: f.write(json.dumps(['ssh',*sys.argv[1:-1]])+'\\n')
 if '-N' in sys.argv or '-O' in sys.argv: sys.exit(0)
 if '-t' in sys.argv:
- if sys.argv[-1].startswith('sudo --'):
-  from pathlib import Path
-  if not (Path.home()/'.config/hypr/hyprland.lua').is_file(): sys.exit(3)
-  if os.environ.get('ACTIVATION_MARKER'): Path(os.environ['ACTIVATION_MARKER']).touch()
- sys.exit(2 if os.environ.get('FAIL_PROVISION') else 0)
+ if os.environ.get('FAIL_PROVISION'): sys.exit(2)
+ import shlex,tempfile,time
+ from pathlib import Path
+ recipe=json.loads(shlex.split(sys.argv[-1])[-1])
+ token=recipe.get('startup_token')
+ if token:
+  import termios,tty
+  original_terminal=termios.tcgetattr(sys.stdin.fileno())
+  tty.setraw(sys.stdin.fileno())
+  with tempfile.TemporaryDirectory(prefix='pr-hypr-startup-',dir='/tmp') as name:
+   print('PR_HYPR_READY:'+token+':'+name,flush=True)
+   deadline=time.monotonic()+10
+   while not (Path(name)/'continue').exists():
+    if time.monotonic()>deadline: sys.exit(4)
+    time.sleep(0.02)
+   if (Path(name)/'continue').read_text()!=token: sys.exit(5)
+   if not (Path.home()/'.config/hypr/hyprland.lua').is_file(): sys.exit(3)
+   if os.environ.get('ACTIVATION_MARKER'): Path(os.environ['ACTIVATION_MARKER']).touch()
+   with open(os.environ['COMMAND_TRACE'],'a') as f: f.write(json.dumps(['activate-on-original-tty'])+'\\n')
+  termios.tcsetattr(sys.stdin.fileno(),termios.TCSANOW,original_terminal)
+ sys.exit(0)
 if os.environ.get('FAIL_SSH') or (os.environ.get('FAIL_SSH_FILE') and os.path.exists(os.environ['FAIL_SSH_FILE'])): sys.exit(255)
 data=sys.stdin.read()
-if json.loads(data).get('action')=='apply' and os.environ.get('SLOW_APPLY_MARKER'):
+if data and json.loads(data).get('action')=='apply' and os.environ.get('SLOW_APPLY_MARKER'):
  import pathlib,time
  pathlib.Path(os.environ['SLOW_APPLY_MARKER']).touch(); time.sleep(0.5)
 r=subprocess.run(['/bin/sh','-c',sys.argv[-1]],input=data,text=True,capture_output=True)
@@ -122,7 +139,6 @@ else: sys.exit(1)
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
         self.assertFalse((self.repo / 'INJECTED').exists())
 
-
     def test_dev_provision_dry_run_uses_the_target_profile_and_aur_manifests(self):
         result = self.cli('dev', '--target', 'mock', '--provision', '--approve-upgrade',
                           '--with-apps', '--with-development', '--with-aur',
@@ -176,9 +192,10 @@ else: sys.exit(1)
         calls = [json.loads(line) for line in self.trace.read_text().splitlines()]
         privileged = [index for index, call in enumerate(calls) if '-t' in call]
         transfer = next(index for index, call in enumerate(calls) if call[0] == 'rsync')
-        self.assertEqual(len(privileged), 2)
+        activation = next(index for index, call in enumerate(calls) if call[0] == 'activate-on-original-tty')
+        self.assertEqual(len(privileged), 1)
         self.assertLess(privileged[0], transfer)
-        self.assertLess(transfer, privileged[1])
+        self.assertLess(transfer, activation)
 
     def test_remote_provision_failure_stops_before_managed_sync(self):
         master, slave = pty.openpty()
@@ -198,6 +215,27 @@ else: sys.exit(1)
         self.assertTrue(any('-t' in call for call in calls))
         self.assertFalse(any(call[0] == 'rsync' for call in calls))
         self.assertFalse(self.state.exists())
+
+    def test_full_startup_sync_failure_never_activates_system_ui(self):
+        marker = self.base / 'activation'
+        master, slave = pty.openpty()
+        original_terminal = termios.tcgetattr(slave)
+        try:
+            result = subprocess.run(
+                ['bash', str(self.repo / 'dev.sh'), '--target', 'mock'], cwd=self.repo,
+                env=dict(self.env, FAIL_RSYNC='1', ACTIVATION_MARKER=str(marker)),
+                stdin=slave, capture_output=True, text=True, timeout=15,
+            )
+            self.assertEqual(termios.tcgetattr(slave), original_terminal)
+        finally:
+            os.close(slave)
+            os.close(master)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse(marker.exists())
+        self.assertFalse((self.state / 'current.json').exists())
+        calls = [json.loads(line) for line in self.trace.read_text().splitlines()]
+        self.assertEqual(sum('-t' in call for call in calls), 1)
+        self.assertFalse(any(call[0] == 'activate-on-original-tty' for call in calls))
 
     def test_failed_transfer_preserves_live_files(self):
         result=self.cli('sync','--target','mock',extra_env={'FAIL_RSYNC':'1'})

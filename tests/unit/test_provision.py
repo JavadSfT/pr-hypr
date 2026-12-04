@@ -51,6 +51,48 @@ class ProvisionTests(unittest.TestCase):
         p.install_packages(['python'], [], None, run=self.fake_run)
         self.assertFalse(any('--noconfirm' in args for args in self.operations))
 
+    def test_startup_authenticates_once_and_activates_only_after_sync(self):
+        token = 'a' * 32
+        def console(message, **options):
+            if 'PR_HYPR_READY:' in str(message):
+                _, supplied, directory = message.strip().split(':')
+                self.assertEqual(supplied, token)
+                self.operations.append(['managed-sync'])
+                (Path(directory) / 'continue').write_text(token)
+        with patch('builtins.print', side_effect=console):
+            p.provision(dict(official=[], aur=[], helper=None, ensure_only=True,
+                             assume_yes=True, startup_token=token), run=self.fake_run)
+        self.assertEqual(self.operations.count(['sudo', '-v']), 1)
+        sync = self.operations.index(['managed-sync'])
+        activation = next(i for i, args in enumerate(self.operations) if '/usr/lib/pr-hypr/activate.py' in args)
+        self.assertLess(sync, activation)
+        self.assertEqual(self.operations[activation][:3], ['sudo', '-n', '--'])
+        self.assertEqual(self.operations[-1], ['sudo', '-k'])
+        self.assertFalse(any('-S' in args for args in self.operations if args[0] == 'sudo'))
+
+    def test_failed_sync_closes_authorization_without_activation(self):
+        def console(message, **options):
+            if 'PR_HYPR_READY:' in str(message):
+                raise ValueError('managed sync failed')
+        with patch('builtins.print', side_effect=console):
+            with self.assertRaisesRegex(ValueError, 'managed sync failed'):
+                p.provision(dict(official=[], aur=[], helper=None, ensure_only=True,
+                                 startup_token='b' * 32), run=self.fake_run)
+        self.assertFalse(any('/usr/lib/pr-hypr/activate.py' in args for args in self.operations))
+        self.assertEqual(self.operations[-1], ['sudo', '-k'])
+
+    def test_invalid_startup_token_fails_before_sudo(self):
+        with self.assertRaisesRegex(ValueError, 'Invalid development startup token'):
+            p.provision({'startup_token': '../bad'}, run=self.fake_run)
+        self.assertEqual(self.operations, [])
+
+    def test_inherited_sudo_ticket_never_falls_back_to_password_prompt(self):
+        with p.sudo_session(self.fake_run, authenticated=True):
+            self.operations.append(['work'])
+        self.assertEqual(self.operations[0], ['sudo', '-n', '-v'])
+        self.assertNotIn(['sudo', '-v'], self.operations)
+        self.assertEqual(self.operations[-1], ['sudo', '-k'])
+
     def test_missing_build_artifact_aborts_before_privileged_install(self):
         def missing(args, **options):
             self.operations.append(list(args))

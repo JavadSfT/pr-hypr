@@ -117,8 +117,32 @@ def install_packages(official, aur, helper, system_ui=None, run=checked_run, *, 
                 run(['makepkg', '--install'], cwd=directory, timeout=None)
 
 
+def provision(request, run=checked_run):
+    token = request.pop('startup_token', None)
+    authenticated = request.pop('sudo_authenticated', False)
+    if token is not None and not re.fullmatch(r'[a-f0-9]{32}', token):
+        raise ValueError('Invalid development startup token')
+    with sudo_session(run, authenticated=authenticated):
+        install_packages(**request, run=run)
+        if token is None:
+            return
+        # Keep this SSH TTY and its sudo ticket through host-side managed sync.
+        with tempfile.TemporaryDirectory(prefix='pr-hypr-startup-', dir='/tmp') as name:
+            print(f'\nPR_HYPR_READY:{token}:{name}', flush=True)
+            ready = Path(name) / 'continue'
+            deadline = time.monotonic() + 600
+            while not ready.exists():
+                if time.monotonic() >= deadline:
+                    raise ValueError('Timed out waiting for managed sync; system UI activation skipped')
+                time.sleep(0.2)
+            if ready.is_symlink() or ready.read_text() != token:
+                raise ValueError('Invalid startup continuation; system UI activation skipped')
+            run(['sudo', '-n', '--', '/usr/bin/python3', '-I', '/usr/lib/pr-hypr/activate.py'], timeout=None)
+
 
 if __name__ == '__main__':
+    for interrupted in (signal.SIGTERM, signal.SIGHUP):
+        signal.signal(interrupted, lambda *_: (_ for _ in ()).throw(KeyboardInterrupt()))
     try:
         if os.getuid() == 0:
             raise ValueError('Run provisioning as a normal user')
@@ -126,8 +150,7 @@ if __name__ == '__main__':
             raise ValueError('Target provisioning supports Arch Linux only')
         if not sys.stdin.isatty():
             raise ValueError('Package provisioning requires an interactive SSH terminal')
-        with sudo_session():
-            install_packages(**json.loads(sys.argv[1]))
-    except (ValueError, EOFError, OSError, subprocess.SubprocessError) as error:
+        provision(json.loads(sys.argv[1]))
+    except (ValueError, EOFError, OSError, subprocess.SubprocessError, KeyboardInterrupt) as error:
         print(f'Package provisioning failed: {error}', file=sys.stderr)
         sys.exit(2)

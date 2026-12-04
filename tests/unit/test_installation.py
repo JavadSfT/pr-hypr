@@ -108,3 +108,23 @@ class InstallerTests(unittest.TestCase):
         package = next(args for args in calls if '-U' in args)
         self.assertEqual(package[:4], ['sudo', '-n', 'pacman', '-U'])
         self.assertFalse(any('--install' in args for args in calls if args[0] == 'makepkg'))
+
+    def test_remote_root_alias_is_rejected_before_bootstrap_sudo(self):
+        self.args.full_dev = self.args.yes = True
+        target = dict(PROFILE='vm', SSH_USER='', SSH_HOST='mock')
+        generated = []
+        with patch.object(f, 'development_startup', side_effect=lambda t, command, token, sync: generated.append(command)):
+            f.provision_target(target, self.args, lambda: None)
+        binaries = self.base / 'bin'
+        binaries.mkdir()
+        marker = self.base / 'privileged'
+        for name, body in (('grep', 'exit 0'), ('id', 'echo 0'),
+                           ('sudo', 'touch "$BOOTSTRAP_MARKER"'), ('python3', 'touch "$BOOTSTRAP_MARKER"')):
+            path = binaries / name
+            path.write_text('#!/bin/sh\n' + body + '\n')
+            path.chmod(0o755)
+        result = subprocess.run(['/bin/sh', '-c', generated[0]], capture_output=True, text=True,
+                                env=dict(os.environ, PATH=str(binaries), BOOTSTRAP_MARKER=str(marker)))
+        self.assertEqual(result.returncode, 2)
+        self.assertIn('Run provisioning as a normal user', result.stderr)
+        self.assertFalse(marker.exists())
