@@ -1,11 +1,13 @@
 import argparse
 import importlib.util
 import os
+import subprocess
 from pathlib import Path
 import sys
 import tempfile
 import unittest
 from unittest.mock import patch
+from types import SimpleNamespace
 
 ROOT=Path(__file__).resolve().parents[2]
 spec=importlib.util.spec_from_file_location('install_cli',ROOT/'scripts/framework.py')
@@ -85,3 +87,24 @@ class InstallerTests(unittest.TestCase):
         with patch.object(f.os,'getuid',return_value=0):
             with self.assertRaises(ValueError):f.install(self.args)
         self.commands.assert_not_called()
+
+    def test_yes_mode_authenticates_once_and_confirms_install(self):
+        self.args.yes = True
+        self.args.with_system_ui = True
+        def result(args, **options):
+            if args == ['makepkg']:
+                (options['cwd'] / 'pr-hypr-void-system-ui-1-1-any.pkg.tar.zst').write_bytes(b'isolated archive')
+            if args == ['makepkg', '--packagelist']:
+                return SimpleNamespace(stdout=str(options['cwd'] / 'pr-hypr-void-system-ui-1-1-any.pkg.tar.zst') + '\n')
+            return SimpleNamespace(stdout='')
+        self.commands.side_effect = result
+        f.install(self.args)
+        calls = [call.args[0] for call in self.commands.call_args_list]
+        self.assertEqual(calls[0], ['sudo', '-v'])
+        self.assertEqual(calls[-1], ['sudo', '-k'])
+        install = next(args for args in calls if '-Syu' in args)
+        self.assertEqual(install[:4], ['sudo', '-n', 'pacman', '-Syu'])
+        self.assertIn('--noconfirm', install)
+        package = next(args for args in calls if '-U' in args)
+        self.assertEqual(package[:4], ['sudo', '-n', 'pacman', '-U'])
+        self.assertFalse(any('--install' in args for args in calls if args[0] == 'makepkg'))

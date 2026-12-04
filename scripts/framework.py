@@ -21,7 +21,7 @@ import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / 'lib'))
 from common import ROOT, build, command, generated, log, packages, registry, require, ssh_args, target
-from provision import install_packages
+from provision import install_packages, sudo_session
 from theme import message_catalog, native_messages, theme_directory, theme_tokens, wallpaper_source
 
 AGENT = ROOT / 'scripts/deploy/target_agent.py'
@@ -406,7 +406,7 @@ def provision_target(t, args):
     require(not aur or args.full_dev or args.aur_helper is not None, 'Select an installed helper with --aur-helper yay|paru')
     source = (ROOT / 'scripts/lib/provision.py').read_text()
     recipe = json.dumps(dict(official=official, aur=aur, helper=args.aur_helper,
-                             system_ui=system_ui_bundle(args.with_system_ui), ensure_only=args.full_dev))
+                             system_ui=system_ui_bundle(args.with_system_ui), ensure_only=args.full_dev, assume_yes=args.yes))
     destination = (t['SSH_USER'] + '@' if t['SSH_USER'] else '') + t['SSH_HOST']
     remote_command = shlex.join(['python3', '-c', source, recipe])
     if args.full_dev:
@@ -437,8 +437,10 @@ def install(args):
     require(os.getuid() != 0, 'Run installer as a normal user')
     require('ID=arch\n' in Path('/etc/os-release').read_text(), 'Installation supports Arch Linux only; dry-run works on any host')
     if not args.config_only:
-        require(args.approve_upgrade, 'Package installation requires --approve-upgrade for a full system upgrade; pacman still prompts for confirmation')
-        install_packages(official, aur, args.aur_helper, system_ui_bundle(args.with_system_ui), run=command)
+        require(args.approve_upgrade, 'Package installation requires --approve-upgrade for a full system upgrade; --yes selects automatic confirmation')
+        with sudo_session(run=command) if getattr(args, 'yes', False) else nullcontext():
+            install_packages(official, aur, args.aur_helper, system_ui_bundle(args.with_system_ui),
+                             run=command, assume_yes=getattr(args, 'yes', False))
     spec = importlib.util.spec_from_file_location('local_agent', AGENT)
     agent = importlib.util.module_from_spec(spec); spec.loader.exec_module(agent)
     worker = agent.Worker()
@@ -478,6 +480,7 @@ def main():
     parser.add_argument('--with-aur', action='store_true')
     parser.add_argument('--aur-helper', choices=['yay','paru'])
     parser.add_argument('--approve-upgrade', action='store_true')
+    parser.add_argument('--yes', action='store_true', help='Automatically confirm package installs, including AUR builds (default in full dev)')
     parser.add_argument('--verbose', action='store_true', help='Enable DEBUG diagnostics (or set VERBOSE=1)')
     parser.add_argument('--retain', type=int, default=10)
     args = parser.parse_args()
@@ -489,10 +492,11 @@ def main():
     if args.full_dev:
         args.provision = args.with_apps = args.with_development = args.with_aur = True
         args.with_system_ui = args.approve_upgrade = True
+        args.yes = True
     if args.provision and args.action != 'dev':
         parser.error('--provision is only supported by dev')
     if args.action == 'dev' and not args.provision and any((
-        args.with_apps, args.with_development, args.with_aur, args.with_system_ui, args.approve_upgrade,
+        args.with_apps, args.with_development, args.with_aur, args.with_system_ui, args.approve_upgrade, args.yes,
     )):
         parser.error('Package options on dev require --provision')
     if args.verbose:
@@ -538,7 +542,7 @@ def main():
             require(not args.config_only, 'Use plain dev for configuration-only synchronization')
             if args.dry_run:
                 return provision_target(t, args)
-            require(args.approve_upgrade, 'Package provisioning requires --approve-upgrade and interactive Pacman confirmation')
+            require(args.approve_upgrade, 'Package provisioning requires --approve-upgrade ; --yes selects automatic confirmation')
             require(sys.stdin.isatty(), 'Run dev --provision from an interactive terminal')
             require(shutil.which('inotifywait'), 'Missing inotify-tools')
         if args.action in ('sync', 'plan', 'dev', 'display'):
