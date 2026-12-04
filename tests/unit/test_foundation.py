@@ -69,6 +69,10 @@ class FoundationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             common.build('invalid')
         self.assertEqual({manifest['files'][n]['component'] for n in files if files[n] != other[n]}, {'hyprland', 'hyprpaper'})
+        self.assertEqual(
+            {name for name, spec in manifest['files'].items() if spec['component'] == 'vscode'},
+            {'pr-hypr/vscode/launch.sh', 'pr-hypr/vscode/User/settings.json'},
+        )
 
     def test_manifest_rejects_unmanaged_paths_and_mode(self):
         manifest, _ = common.build('vm')
@@ -77,6 +81,12 @@ class FoundationTests(unittest.TestCase):
             broken['files'][name] = dict(component='hyprland', sha256='a'*64, mode=0o644)
             with self.assertRaises(ValueError):
                 agent.validate_manifest(broken)
+        manifest['files']['pr-hypr/vscode/User/keybindings.json'] = dict(
+            component='vscode', sha256='a'*64, mode=0o644,
+        )
+        with self.assertRaisesRegex(ValueError, 'Unapproved VS Code path'):
+            agent.validate_manifest(manifest)
+        del manifest['files']['pr-hypr/vscode/User/keybindings.json']
         manifest['files']['hypr/profile.lua']['mode'] = 0o777
         with self.assertRaises(ValueError):
             agent.validate_manifest(manifest)
@@ -104,11 +114,12 @@ class FoundationTests(unittest.TestCase):
         def result(args, **kw):
             return type('Result', (), {'stdout':'[]'})()
         with patch.object(agent, 'session', return_value=(env,'selected')), patch.object(agent,'run',side_effect=result) as run, patch.object(agent,'processes',return_value=[1234]), patch.object(agent,'stop_background'), patch.object(agent,'start_background',return_value='hyprpaper: restarted'), patch.object(agent.os,'kill') as kill, patch.object(agent.time,'sleep'):
-            messages = agent.reload_components(['hyprland','waybar','kitty','mako','wofi','hypridle','hyprlock','hyprpaper'])
+            messages = agent.reload_components(['hyprland','waybar','kitty','mako','wofi','hypridle','hyprlock','hyprpaper','vscode'])
         self.assertEqual(kill.call_count, 2)
         self.assertIn(unittest.mock.call(1234, agent.signal.SIGUSR2), kill.call_args_list)
         self.assertEqual([x.args[0] for x in run.call_args_list], [['hyprctl','reload'],['hyprctl','-j','configerrors'],['makoctl','reload'],['makoctl','list']])
         self.assertTrue(any('manual restart' in m for m in messages))
+        self.assertTrue(any('Super+Shift+V' in m for m in messages))
 
     def test_configerrors_is_failure_even_when_command_succeeds(self):
         with patch.object(agent, 'session',return_value=({},'selected')), patch.object(agent,'run',return_value=type('R',(),{'stdout':'["bad option"]'})()), patch.object(agent.time,'sleep'):

@@ -1,6 +1,17 @@
 -- Framework entrypoint; launch explicitly with Hyprland --config ~/.config/hypr/hyprland.lua.
 local base = os.getenv("HOME") .. "/.config/hypr/"
-for _, name in ipairs({"theme", "monitors", "environment", "input", "general", "decoration", "keybindings", "windows", "workspaces"}) do
+local modules = {
+    "theme",
+    "monitors",
+    "environment",
+    "input",
+    "general",
+    "decoration",
+    "keybindings",
+    "windows",
+    "workspaces",
+}
+for _, name in ipairs(modules) do
     dofile(base .. "modules/" .. name .. ".lua")
 end
 local set_motion = dofile(base .. "modules/animations.lua")

@@ -1,6 +1,7 @@
 {
   "layer": "top",
   "position": "top",
+  "passthrough": true,
   "height": 46,
   "spacing": 4,
   "margin-top": 8,
@@ -20,18 +21,14 @@
     "disk",
     "network",
     "pulseaudio",
-    "tray",
-    "custom/power"
+    "tray"
   ],
   "custom/brand": {
-    "format": "Arch",
-    "tooltip-format": "Open application launcher",
-    "on-click": "wofi --show drun"
+    "format": "Arch"
   },
   "hyprland/workspaces": {
     "format": "{name}",
     "sort-by-number": true,
-    "on-click": "activate",
     "persistent-workspaces": {
       "*": [
         1,
@@ -60,24 +57,15 @@
     "format-wifi": "NET {signalStrength}%",
     "format-ethernet": "NET LAN",
     "format-disconnected": "OFFLINE",
-    "tooltip-format": "{ifname}: {ipaddr}",
-    "on-click": "nm-connection-editor"
+    "tooltip-format": "{ifname}: {ipaddr}"
   },
   "pulseaudio": {
     "format": "VOL {volume}%",
-    "format-muted": "MUTED",
-    "on-click": "pavucontrol",
-    "on-click-right": "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle",
-    "scroll-step": 5
+    "format-muted": "MUTED"
   },
   "tray": {
     "spacing": 10,
     "icon-size": 16
-  },
-  "custom/power": {
-    "format": "⏻",
-    "tooltip-format": "Session menu",
-    "on-click": "bash \"$HOME/.config/hypr/scripts/power-menu.sh\""
   },
   "disk": {
     "path": "/",

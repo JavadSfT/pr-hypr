@@ -149,6 +149,17 @@
     "graphical": false,
     "theme": true
   },
+  "vscode": {
+    "source": "config/vscode",
+    "destination": "pr-hypr/vscode",
+    "dependencies": [],
+    "reload": "next-launch",
+    "restart": "manual",
+    "validation": "json+bash",
+    "health": "launch with Super+Shift+V to verify visually",
+    "graphical": true,
+    "theme": true
+  },
   "system-ui": {
     "source": "config/system-ui",
     "destination": "pr-hypr/system-ui",
