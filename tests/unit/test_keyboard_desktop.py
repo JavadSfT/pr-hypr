@@ -11,6 +11,27 @@ ROOT = Path(__file__).resolve().parents[2]
 LUA = shutil.which("lua")
 
 
+class FileManagerTests(unittest.TestCase):
+    def test_launches_with_paths_intact_when_preferences_cannot_be_applied(self):
+        for preference_status in (0, 1):
+            with self.subTest(preference_status=preference_status), TemporaryDirectory(prefix='void files ') as home:
+                root = Path(home)
+                for name, body in {
+                    'xfconf-query': f'#!/bin/sh\nexit {preference_status}\n',
+                    'thunar': '#!/bin/sh\nprintf "%s\\n" "$@"\n',
+                }.items():
+                    command = root / name
+                    command.write_text(body)
+                    command.chmod(0o755)
+                result = subprocess.run(
+                    ['/bin/bash', str(ROOT / 'config/thunar/launch.sh'), '/tmp/my files'],
+                    env={'HOME': home, 'PATH': home}, capture_output=True, text=True, timeout=5,
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout.splitlines(), ['/tmp/my files'])
+                self.assertEqual('Could not apply' in result.stderr, preference_status != 0)
+
+
 class ShortcutMenuTests(unittest.TestCase):
     def test_displays_keyboard_descriptions_from_the_active_session(self):
         with TemporaryDirectory() as home:

@@ -51,6 +51,17 @@
     "graphical": true,
     "theme": true
   },
+  "thunar": {
+    "source": "config/thunar",
+    "destination": "pr-hypr/thunar",
+    "dependencies": ["thunar"],
+    "reload": "next-launch",
+    "restart": "manual",
+    "validation": "bash",
+    "health": "Super+E applies reviewed visual preferences; reopen Thunar for GTK styling",
+    "graphical": true,
+    "theme": true
+  },
   "mako": {
     "source": "config/mako",
     "destination": "mako",

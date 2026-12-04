@@ -10,7 +10,7 @@ launch("SUPER + SHIFT + Return", "Show system overview",
 launch("SUPER + D", "Open application launcher", 'python3 "$HOME/.config/hypr/scripts/app-launcher.py"')
 launch("SUPER + Space", "Open application launcher", 'python3 "$HOME/.config/hypr/scripts/app-launcher.py"')
 launch("SUPER + R", "Run a command", "wofi --show run")
-launch("SUPER + E", "Open file manager", "thunar")
+launch("SUPER + E", "Open file manager", 'bash "$HOME/.config/pr-hypr/thunar/launch.sh"')
 launch("SUPER + L", "Lock session", "hyprlock")
 launch("SUPER + Escape", "Open session menu", 'bash "$HOME/.config/hypr/scripts/power-menu.sh"')
 launch("SUPER + O", "Open session menu", 'bash "$HOME/.config/hypr/scripts/power-menu.sh"')

@@ -1,0 +1,28 @@
+/* Scope the file manager styling to Thunar; other GTK applications keep their theme. */
+.thunar { background-color: #050505; color: #d1cdc7; }
+.thunar toolbar, .thunar menubar {
+    background: linear-gradient(to bottom, #1a1a1a, #0d0d0d);
+    border-bottom: 1px solid #282828;
+    padding: 8px;
+}
+.thunar .sidebar, .thunar .sidebar .view {
+    background-color: #0d0d0d;
+    color: #969696;
+}
+.thunar .view { background-color: #050505; color: #d1cdc7; }
+.thunar .view:selected, .thunar .sidebar .view:selected {
+    background-color: #8b1a24;
+    color: #d1cdc7;
+}
+.thunar button { border-radius: 8px; padding: 6px 10px; }
+.thunar button:hover { background: #1a1a1a; border-color: #d4656d; }
+.thunar entry {
+    background: #0d0d0d;
+    color: #d1cdc7;
+    border: 1px solid #282828;
+    border-radius: 8px;
+    padding: 8px 12px;
+}
+.thunar entry:focus { border-color: #b83a42; }
+.thunar statusbar { background: #0d0d0d; color: #969696; padding: 8px; }
+.thunar separator { background: #282828; }

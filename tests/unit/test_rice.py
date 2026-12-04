@@ -35,3 +35,14 @@ class RiceTests(unittest.TestCase):
         a.validate_manifest(manifest)
         self.assertIn('hypr/scripts/power-menu.sh',files)
         self.assertEqual(manifest['files']['hypr/scripts/power-menu.sh']['mode'],0o755)
+
+    def test_file_manager_deployment_owns_only_its_launcher(self):
+        manifest,files=common.build('vm')
+        self.assertIn('pr-hypr/thunar/launch.sh',files)
+        self.assertIn('gtk-3.0/gtk.css',files)
+        a.validate_manifest(manifest)
+        for protected in ('pr-hypr/thunar/bookmarks', 'pr-hypr/thunar/../xfce4/xfconf/xfce-perchannel-xml/thunar.xml'):
+            manifest['files'][protected] = dict(manifest['files']['pr-hypr/thunar/launch.sh'])
+            with self.assertRaises(ValueError):
+                a.validate_manifest(manifest)
+            del manifest['files'][protected]

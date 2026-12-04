@@ -91,7 +91,7 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else None
 
 
-COMPONENT_PATHS = {'hyprland': 'hypr', 'waybar': 'waybar', 'kitty': 'kitty', 'wofi': 'wofi', 'mako': 'mako', 'hyprpaper': 'hyprpaper', 'hyprlock': 'hypr', 'hypridle': 'hypr', 'environment': 'environment.d', 'gtk': 'gtk-3.0', 'fastfetch': 'fastfetch', 'system-ui': 'pr-hypr/system-ui', 'vscode': 'pr-hypr/vscode'}
+COMPONENT_PATHS = {'hyprland': 'hypr', 'waybar': 'waybar', 'kitty': 'kitty', 'wofi': 'wofi', 'mako': 'mako', 'hyprpaper': 'hyprpaper', 'hyprlock': 'hypr', 'hypridle': 'hypr', 'environment': 'environment.d', 'gtk': 'gtk-3.0', 'fastfetch': 'fastfetch', 'system-ui': 'pr-hypr/system-ui', 'vscode': 'pr-hypr/vscode', 'thunar': 'pr-hypr/thunar'}
 
 
 def validate_manifest(manifest):
@@ -105,6 +105,8 @@ def validate_manifest(manifest):
             need(name == 'fastfetch/pr-hypr.json', 'Unapproved Fastfetch path')
         if component == 'vscode':
             need(name in ('pr-hypr/vscode/launch.sh', 'pr-hypr/vscode/User/settings.json'), 'Unapproved VS Code path')
+        if component == 'thunar':
+            need(name == 'pr-hypr/thunar/launch.sh', 'Unapproved Thunar path')
         if component == 'system-ui':
             need(name in ('pr-hypr/system-ui/greetd.toml', 'pr-hypr/system-ui/pr-hypr-void.plymouth',
                           'pr-hypr/system-ui/watermark.png', 'pr-hypr/system-ui/greetd.service.conf',
