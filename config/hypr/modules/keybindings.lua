@@ -13,6 +13,7 @@ launch("SUPER + R", "Run a command", "wofi --show run")
 launch("SUPER + E", "Open file manager", "thunar")
 launch("SUPER + L", "Lock session", "hyprlock")
 launch("SUPER + Escape", "Open session menu", 'bash "$HOME/.config/hypr/scripts/power-menu.sh"')
+launch("SUPER + O", "Open session menu", 'bash "$HOME/.config/hypr/scripts/power-menu.sh"')
 launch("Print", "Save and copy screenshot", 'bash "$HOME/.config/hypr/scripts/screenshot.sh"')
 launch("SUPER + SHIFT + P", "Save and copy screenshot", 'bash "$HOME/.config/hypr/scripts/screenshot.sh"')
 
