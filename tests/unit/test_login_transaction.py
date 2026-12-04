@@ -184,6 +184,7 @@ class LoginTransactionTests(unittest.TestCase):
         self.stack.enter_context(patch.object(ui, 'validate_login'))  # native preflight tested separately
         self.stack.enter_context(patch.object(ui, 'plan_splash', return_value=None))
         self.stack.enter_context(patch.object(ui, 'service_changes', return_value=[]))
+        self.stack.enter_context(patch.object(ui, 'greeter_alive', return_value=True))
         self.command = self.stack.enter_context(patch.object(ui, 'run', side_effect=self.fake_run))
         original_is_file, original_read = Path.is_file, Path.read_text
         def is_file(path):
@@ -223,6 +224,18 @@ class LoginTransactionTests(unittest.TestCase):
         self.assertFalse(ui.UNIT.exists())
         self.assertFalse((self.state / 'pending').exists())
 
+    def test_health_catches_delayed_crash_and_restart_loop(self):
+        good = 'ActiveState=active\nSubState=running\nResult=success\nNRestarts=0\nExecMainStatus=0'
+        bad = good.replace('Result=success', 'Result=start-limit-hit').replace('ActiveState=active', 'ActiveState=failed')
+        for second in (bad, good.replace('NRestarts=0', 'NRestarts=2')):
+            self.command.side_effect = [good, second]
+            with patch.object(ui.time, 'sleep'):
+                with self.assertRaises(ValueError):
+                    ui.login_health(samples=2)
+        self.command.side_effect = [good] * 3 + ['']
+        with patch.object(ui.time, 'sleep'):
+            ui.login_health(samples=3)
+
     def test_corrupt_backup_stops_before_any_restore_write(self):
         ui.GREETER.write_text('old')
         ui.UNIT.write_text('old unit')
@@ -232,6 +245,42 @@ class LoginTransactionTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'Corrupt recovery'):
             ui.restore(directory)
         self.assertEqual(ui.GREETER.read_text(), 'current')
+
+    def test_candidate_rejection_leaves_working_login_unchanged(self):
+        ui.GREETER.write_text('working')
+        with patch.object(ui, 'validate_login', side_effect=ValueError('bad candidate')):
+            with self.assertRaisesRegex(ValueError, 'bad candidate'):
+                ui.activate()
+        self.assertEqual(ui.GREETER.read_text(), 'working')
+        self.assertEqual(list(self.state.glob('backup-*')), [])
+
+    @unittest.skipUnless(tomllib, 'TOML regression needs Python 3.11+ (Arch activation runtime)')
+    def test_minimal_recovery_preserves_backups_and_defers_service_start(self):
+        ui.GREETER.write_text('broken')
+        previous = ui.backup([ui.GREETER])
+        ui.atomic(self.state / 'latest', previous.name.encode(), 0o600)
+        with patch.object(ui, 'trusted'), patch.object(ui, 'native_greetd'), \
+                patch.object(ui, 'validate_units'), \
+                patch.object(ui.pwd, 'getpwnam', return_value=SimpleNamespace(pw_uid=999)):
+            self.command.side_effect = lambda *a, **kw: '--time --cmd' if a == ('/usr/bin/tuigreet', '--help') else self.fake_run(*a)
+            ui.minimal_login()
+        config = tomllib.loads(ui.GREETER.read_text())
+        self.assertEqual(config['default_session']['command'], '/usr/bin/tuigreet --time --cmd /usr/bin/Hyprland')
+        self.assertTrue(previous.exists())
+        self.assertEqual((self.state / 'latest').read_text(), previous.name)
+        self.assertFalse((self.state / 'pending').exists())
+        self.assert_no_restart()
+
+    def test_missing_greeter_and_journal_errors_are_unhealthy(self):
+        good = 'ActiveState=active\nSubState=running\nResult=success\nNRestarts=0\nExecMainStatus=0'
+        self.command.side_effect = [good]
+        with patch.object(ui, 'greeter_alive', return_value=False), \
+                patch.object(ui, 'graphical_sessions', return_value=False):
+            with self.assertRaisesRegex(ValueError, 'No running tuigreet'):
+                ui.login_health(samples=1)
+        self.command.side_effect = [good, 'unable to read default_session.command: configuration error']
+        with self.assertRaisesRegex(ValueError, 'journal contains'):
+            ui.login_health(samples=1)
 
 
 if __name__ == '__main__':

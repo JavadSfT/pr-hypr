@@ -15,6 +15,7 @@ import signal
 import struct
 import subprocess
 import tempfile
+import time
 from datetime import datetime, timezone
 
 
@@ -691,6 +692,113 @@ def validate_units(override, extra_units=()):
 
 
 
+def graphical_sessions():
+    sessions = run('loginctl', 'list-sessions', '--no-legend', '--no-pager')
+    for line in sessions.splitlines():
+        session = line.split()[0]
+        if run('loginctl', 'show-session', session, '-p', 'Type', '--value').strip() in ('x11', 'wayland'):
+            return True
+    return False
+
+
+
+def login_health(samples=6, interval=3, since=None):
+    event('Stage: observe greetd health')
+    previous_restarts = None
+    for index in range(samples):
+        values = run('systemctl', 'show', 'greetd.service', '-p', 'ActiveState', '-p', 'SubState',
+                     '-p', 'Result', '-p', 'NRestarts', '-p', 'ExecMainStatus')
+        state = dict(line.split('=', 1) for line in values.splitlines() if '=' in line)
+        require(state.get('ActiveState') == 'active' and state.get('SubState') == 'running'
+                and state.get('Result') == 'success' and state.get('ExecMainStatus') == '0',
+                'greetd is unhealthy (inactive, crash, parse failure or start-limit-hit); inspect journalctl -u greetd')
+        restarts = int(state['NRestarts'])
+        require(restarts == 0 and previous_restarts in (None, restarts), 'greetd restarted during health observation')
+        previous_restarts = restarts
+        require(greeter_alive() or graphical_sessions(),
+                'No running tuigreet or authenticated graphical session; inspect journalctl -u greetd')
+        if index + 1 < samples:
+            time.sleep(interval)
+    arguments = ['journalctl', '-b', '-u', 'greetd.service', '--no-pager', '-o', 'cat']
+    if since is not None:
+        arguments.extend(['--since', since])
+    journal = run(*arguments).lower()
+    require(not any(marker in journal for marker in ('configuration error', 'unable to read default_session',
+                                                    'start-limit-hit', 'start request repeated too quickly')),
+            'greetd journal contains a configuration/start-limit failure during this boot')
+    event('Health: greetd and greeter/session remained available without restarts for the observation window')
+
+
+
+def greeter_alive():
+    try:
+        uid = pwd.getpwnam('greeter').pw_uid
+    except KeyError:
+        return False
+    for process in Path('/proc').glob('[0-9]*'):
+        try:
+            if process.stat().st_uid == uid and (process / 'exe').resolve() == Path('/usr/bin/tuigreet'):
+                return True
+        except (FileNotFoundError, ProcessLookupError, PermissionError):
+            continue
+    return False
+
+
+
+def minimal_login():
+    """Explicit emergency recovery; preserve a preimage even if previous backups broke."""
+    event('Stage: emergency minimal login (custom visuals disabled)')
+    candidate = b'[terminal]\nvt = "next"\n[default_session]\ncommand = "/usr/bin/tuigreet --time --cmd /usr/bin/Hyprland"\nuser = "greeter"\n'
+    for executable in ('/usr/bin/greetd', '/usr/bin/tuigreet', '/usr/bin/Hyprland'):
+        trusted(Path(executable), executable=True)
+    native_greetd(candidate)
+    require(pwd.getpwnam('greeter').pw_uid != 0, 'Invalid greeter user')
+    help_text = run('/usr/bin/tuigreet', '--help', include_stderr=True)
+    require('--time' in help_text and '--cmd' in help_text, 'Emergency tuigreet options unavailable')
+    override = b'[Service]\nExecStart=\nExecStart=/usr/bin/greetd --config /etc/greetd/pr-hypr.toml\n'
+    validate_units(override)
+    # Never overwrite latest; failed preimages remain inspectable.
+    old_pending = (STATE / 'pending').read_bytes() if (STATE / 'pending').exists() else None
+    directory = backup([GREETER, UNIT, ALIAS, DEFAULT, CHECK_LINK])
+    try:
+        atomic(GREETER, candidate)
+        atomic(UNIT, override)
+        set_unit_link(ALIAS, Path('/usr/lib/systemd/system/greetd.service'))
+        set_unit_link(DEFAULT, Path('/usr/lib/systemd/system/graphical.target'))
+        CHECK_LINK.unlink(missing_ok=True)
+        run('systemctl', 'daemon-reload')
+    except BaseException:
+        rollback_transaction(directory)
+        if old_pending is not None:
+            atomic(STATE / 'pending', old_pending, 0o600)
+        raise
+    (STATE / 'pending').unlink(missing_ok=True)
+    (STATE / 'awaiting-boot').unlink(missing_ok=True)
+    event('Minimal login configured; from TTY with no graphical session: sudo systemctl reset-failed greetd; sudo systemctl restart greetd')
+
+
+
+def disable_login():
+    vendor = Path('/etc/greetd/greetd.conf')
+    if not vendor.is_file():
+        vendor = Path('/etc/greetd/config.toml')
+    trusted(vendor)
+    native_greetd(vendor.read_bytes())
+    validate_units(None)
+    directory = backup([UNIT, CHECK_LINK])
+    try:
+        UNIT.unlink(missing_ok=True)
+        CHECK_LINK.unlink(missing_ok=True)
+        run('systemctl', 'daemon-reload')
+    except BaseException:
+        rollback_transaction(directory)
+        raise
+    (STATE / 'pending').unlink(missing_ok=True)
+    (STATE / 'awaiting-boot').unlink(missing_ok=True)
+    event('Project login override disabled; vendor configuration selected. Running sessions preserved.')
+
+
+
 def activate():
     data = [(DATA / filename).read_bytes() for filename in FILENAMES]
     validate_login(data)
@@ -752,7 +860,10 @@ def activate():
 def main():
     global LOG_READY
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--rollback', action='store_true', help='Restore the pending or latest system UI change')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--rollback', action='store_true', help='Restore the pending or latest system UI change')
+    mode.add_argument('--minimal', action='store_true', help='Configure emergency plain tuigreet login')
+    mode.add_argument('--disable-login', action='store_true', help='Validate and select the vendor greetd configuration')
     args = parser.parse_args()
     require(os.geteuid() == 0, 'System UI activation requires sudo')
     require(not any(parent.is_symlink() for parent in STATE.parents), 'Unsafe system UI state parent')
@@ -763,12 +874,19 @@ def main():
     with (STATE / 'lock').open('a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         pending = STATE / 'pending'
-        if args.rollback:
-            pointer = pending if pending.exists() else STATE / 'latest'
+        if args.minimal:
+            minimal_login()
+        elif args.disable_login:
+            require(not pending.exists(), 'Recover interrupted activation with --rollback or --minimal first')
+            disable_login()
+        elif args.rollback:
+            awaiting = STATE / 'awaiting-boot'
+            pointer = pending if pending.exists() else awaiting if awaiting.exists() else STATE / 'latest'
             require(pointer.is_file(), 'No system UI recovery point was recorded')
-            name = pointer.read_text()
-            require(re.fullmatch(r'backup-[a-zA-Z0-9_-]+', name), 'Invalid recovery point')
-            rollback_transaction(STATE / name)
+            directory = pointer_directory(pointer)
+            require(not (directory / 'rolled-back').exists() or pending.exists(),
+                    'Recovery point already restored; use --minimal if login is still broken')
+            rollback_transaction(directory)
         else:
             require(not pending.exists(), 'An interrupted system UI change is pending recovery')
             activate()
@@ -779,4 +897,5 @@ if __name__ == '__main__':
     try:
         main()
     except (ValueError, KeyError, OSError, subprocess.SubprocessError, KeyboardInterrupt) as error:
-        raise SystemExit(f'System UI setup failed: {error}')
+        event(f'System UI setup failed: {error}. TTY recovery: {RECOVERY} --rollback or --minimal')
+        raise SystemExit(2)
