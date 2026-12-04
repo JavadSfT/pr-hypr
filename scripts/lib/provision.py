@@ -47,15 +47,33 @@ def sudo_session(run=checked_run, authenticated=False):
             print('WARNING: sudo ticket cleanup failed; run sudo -k from this terminal.', file=sys.stderr)
 
 
-def build_and_install(directory, run):
-    """Avoid makepkg's independent sudo policy, including its sudo -k behavior."""
+def build_and_install(directory, run, package):
+    """Install the primary and produced debug archive without makepkg's sudo -k."""
     run(['makepkg'], cwd=directory, timeout=None)
     listing = run(['makepkg', '--packagelist'], cwd=directory, stdout=subprocess.PIPE).stdout
     if isinstance(listing, bytes):
         listing = listing.decode('utf-8')
-    artifacts = [Path(line) for line in listing.splitlines()]
-    if not artifacts or any(not path.is_absolute() or path.is_symlink() or not path.is_file() for path in artifacts):
-        raise ValueError('makepkg did not produce the listed package artifacts; installation aborted')
+    artifacts, primary = [], False
+    for line in listing.splitlines():
+        if not line:
+            continue
+        path = Path(line)
+        if not path.is_absolute():
+            path = directory.absolute() / path
+        fields = path.name.rsplit('-', 3)
+        name = fields[0] if len(fields) == 4 else ''
+        if name not in (package, package + '-debug') or path.is_symlink():
+            raise ValueError(f'Invalid makepkg package list entry: {path.name}')
+        # makepkg predicts a debug archive even when no debug symbols exist.
+        if name == package + '-debug' and not path.exists():
+            print(f'Skipping unbuilt optional debug package: {path.name}', flush=True)
+            continue
+        if not path.is_file():
+            raise ValueError(f'makepkg did not produce a regular package artifact: {path.name}; installation aborted')
+        artifacts.append(path)
+        primary = primary or name == package
+    if not primary:
+        raise ValueError(f'makepkg did not produce the required package artifact: {package}; installation aborted')
     run(['sudo', '-n', 'pacman', '-U', '--needed', '--noconfirm', '--', *map(str, artifacts)], timeout=None)
 
 
@@ -70,7 +88,7 @@ def install_helper(name, run, assume_yes=False):
             if input(f'Build and install the reviewed {package} package? [y/N] ').strip().lower() not in ('y', 'yes'):
                 raise ValueError(f'{package} installation was declined')
         if assume_yes:
-            build_and_install(directory, run)
+            build_and_install(directory, run, package)
         else:
             run(['makepkg', '--syncdeps', '--install'], cwd=directory)
 
@@ -112,7 +130,7 @@ def install_packages(official, aur, helper, system_ui=None, run=checked_run, *, 
                 if current == version + '-1':
                     return
             if assume_yes:
-                build_and_install(directory, run)
+                build_and_install(directory, run, 'pr-hypr-void-system-ui')
             else:
                 run(['makepkg', '--install'], cwd=directory, timeout=None)
 

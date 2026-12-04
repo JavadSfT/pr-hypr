@@ -99,8 +99,91 @@ class ProvisionTests(unittest.TestCase):
             return SimpleNamespace(stdout='/missing/pr-hypr-void-system-ui-1-1-any.pkg.tar.zst\n')
         with tempfile.TemporaryDirectory() as name:
             with self.assertRaisesRegex(ValueError, 'did not produce'):
-                p.build_and_install(Path(name), missing)
+                p.build_and_install(Path(name), missing, 'pr-hypr-void-system-ui')
         self.assertFalse(any(args[0] == 'sudo' for args in self.operations))
+
+    def test_unbuilt_optional_debug_package_does_not_block_installation(self):
+        with tempfile.TemporaryDirectory() as name:
+            directory = Path(name)
+            archive = directory / 'pr-hypr-void-system-ui-1.abc-1-any.pkg.tar.zst'
+            debug = directory / 'pr-hypr-void-system-ui-debug-1.abc-1-any.pkg.tar.zst'
+            def build(args, **options):
+                self.operations.append(list(args))
+                if args == ['makepkg']:
+                    archive.write_bytes(b'isolated archive')
+                return SimpleNamespace(stdout=f'{archive}\n{debug}\n'.encode())
+            failure = None
+            try:
+                p.build_and_install(directory, build, 'pr-hypr-void-system-ui')
+            except ValueError as error:
+                failure = str(error)
+            self.assertIsNone(failure, f'An unbuilt optional debug package blocked installation: {failure}')
+            install = next(args for args in self.operations if args[0] == 'sudo')
+            self.assertIn(str(archive), install)
+            self.assertNotIn(str(debug), install)
+
+    def test_relative_package_list_paths_are_relative_to_build_directory(self):
+        with tempfile.TemporaryDirectory(prefix='package build ') as name:
+            directory = Path(name)
+            archive = directory / 'fixture-1-1-any.pkg.tar.zst'
+            def build(args, **options):
+                self.operations.append(list(args))
+                if args == ['makepkg']:
+                    archive.write_bytes(b'isolated archive')
+                return SimpleNamespace(stdout=b'./fixture-1-1-any.pkg.tar.zst\n')
+            p.build_and_install(directory, build, 'fixture')
+            install = next(args for args in self.operations if args[0] == 'sudo')
+            self.assertEqual(install[-1], str(archive))
+
+    def test_existing_debug_archive_is_installed_with_primary_package(self):
+        with tempfile.TemporaryDirectory() as name:
+            directory = Path(name)
+            archives = [directory / filename for filename in
+                        ('fixture-1-1-any.pkg.tar.zst', 'fixture-debug-1-1-any.pkg.tar.zst')]
+            def build(args, **options):
+                self.operations.append(list(args))
+                if args == ['makepkg']:
+                    for archive in archives:
+                        archive.write_bytes(b'isolated archive')
+                return SimpleNamespace(stdout='\n'.join(map(str, archives)))
+            p.build_and_install(directory, build, 'fixture')
+            install = next(args for args in self.operations if args[0] == 'sudo')
+            self.assertEqual(install[-2:], list(map(str, archives)))
+
+    def test_missing_primary_is_not_hidden_by_existing_debug_archive(self):
+        with tempfile.TemporaryDirectory() as name:
+            directory = Path(name)
+            archive = directory / 'fixture-1-1-any.pkg.tar.zst'
+            debug = directory / 'fixture-debug-1-1-any.pkg.tar.zst'
+            def build(args, **options):
+                self.operations.append(list(args))
+                if args == ['makepkg']:
+                    debug.write_bytes(b'isolated debug archive')
+                return SimpleNamespace(stdout=f'{archive}\n{debug}\n')
+            with self.assertRaisesRegex(ValueError, 'did not produce'):
+                p.build_and_install(directory, build, 'fixture')
+            self.assertFalse(any(args[0] == 'sudo' for args in self.operations))
+
+    def test_package_symlink_and_unexpected_package_are_rejected(self):
+        for filename, symlink in (('fixture-1-1-any.pkg.tar.zst', True),
+                                  ('unrelated-1-1-any.pkg.tar.zst', False)):
+            with self.subTest(filename=filename), tempfile.TemporaryDirectory() as name:
+                directory = Path(name)
+                archive = directory / filename
+                def build(args, **options):
+                    self.operations.append(list(args))
+                    if args == ['makepkg']:
+                        if symlink:
+                            payload = directory / 'payload'
+                            payload.write_bytes(b'isolated archive')
+                            archive.symlink_to(payload)
+                        else:
+                            archive.write_bytes(b'isolated archive')
+                    return SimpleNamespace(stdout=str(archive))
+                self.operations.clear()
+                with self.assertRaisesRegex(ValueError, 'Invalid makepkg'):
+                    p.build_and_install(directory, build, 'fixture')
+                self.assertFalse(any(args[0] == 'sudo' for args in self.operations))
 
 
 if __name__ == '__main__':
