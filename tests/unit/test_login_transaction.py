@@ -76,6 +76,93 @@ class LoginSyntaxTests(unittest.TestCase):
             result = subprocess.run(['/bin/sh'], input=script, text=True, capture_output=True, env={'HOME': str(home)})
             self.assertNotEqual(result.returncode, 0)
 
+    def test_unsupported_options_and_colors_fail(self):
+        original = (ROOT / 'config/system-ui/greeter.sh').read_bytes()
+        for candidate in (original.replace(b'--time', b'--made-up'),
+                          original.replace(b'border=red', b'border=unsupported')):
+            with self.assertRaisesRegex(ValueError, 'Unsupported tuigreet'):
+                ui.greeter_arguments(candidate)
+
+    def test_native_probe_is_unprivileged_and_negative_control_checks_order(self):
+        candidate = (ROOT / 'config/system-ui/greetd.toml').read_bytes()
+        seen = []
+        def native(args, **kw):
+            seen.append((args, kw))
+            text = Path(args[2]).read_bytes()
+            return SimpleNamespace(returncode=1, stderr=('could not parse vt number: invalid digit' if text.startswith(b'[terminal]') else 'default_session contains no command'))
+        with patch.object(ui, 'run', return_value='greetd future-release\n--config --vt'), \
+                patch.object(ui.pwd, 'getpwnam', return_value=SimpleNamespace(pw_uid=65534, pw_gid=65534)), \
+                patch.object(ui.subprocess, 'run', side_effect=native):
+            ui.native_greetd(candidate)
+            self.assertEqual(len(seen), 3)
+            self.assertTrue(all(kw['user'] == 65534 and kw['extra_groups'] == [] for _, kw in seen))
+            self.assertTrue(all('--vt' in args and args[-1] == 'pr-hypr-invalid-vt' for args, _ in seen))
+        with patch.object(ui, 'run', return_value='--config --vt'), \
+                patch.object(ui.subprocess, 'run', return_value=SimpleNamespace(returncode=1, stderr='could not parse vt number: invalid digit')):
+            with self.assertRaisesRegex(ValueError, 'ordering changed'):
+                ui.native_greetd(candidate)
+
+    def test_native_parser_rejects_candidate_and_missing_capabilities(self):
+        for help_text, responses, expected in (
+                ('--config --vt', ['could not parse vt number: invalid digit', 'no default_session specified', 'illegal character'], 'rejected candidate'),
+                ('greetd --help', [], 'lacks the config/VT capabilities')):
+            with patch.object(ui, 'run', return_value=help_text), \
+                    patch.object(ui.subprocess, 'run', side_effect=[SimpleNamespace(returncode=1, stderr=s) for s in responses]):
+                with self.assertRaisesRegex(ValueError, expected):
+                    ui.native_greetd(b'bad candidate')
+
+    def test_invalid_executable_and_permissions(self):
+        with tempfile.TemporaryDirectory() as name:
+            path = Path(name) / 'missing'
+            with self.assertRaisesRegex(ValueError, 'Missing required'):
+                ui.trusted(path, executable=True)
+            path.write_text('data')
+            path.chmod(0o777)
+            with self.assertRaisesRegex(ValueError, 'Unsafe ownership or permissions'):
+                ui.trusted(path, executable=True)
+
+    def test_missing_dependency_aborts_preflight(self):
+        with patch.object(ui, 'run', return_value=''), \
+                patch.object(ui, 'trusted', side_effect=ValueError('Missing required file: /usr/bin/tuigreet')), \
+                patch.object(ui, 'backup') as backup:
+            with self.assertRaisesRegex(ValueError, 'Missing required'):
+                ui.validate_login([])
+            backup.assert_not_called()
+
+    def test_tuigreet_uses_stderr_help_without_version_assumptions(self):
+        args = ui.greeter_arguments((ROOT / 'config/system-ui/greeter.sh').read_bytes())
+        def tool(arguments, **kwargs):
+            if '--version' in arguments:
+                raise AssertionError('Capability checks must not depend on version output')
+            return subprocess.CompletedProcess(arguments, 0, '',
+                'Usage: tuigreet [OPTIONS]\n--time --width --greeting --theme --cmd\n')
+        with patch.object(ui.subprocess, 'run', side_effect=tool):
+            ui.validate_tuigreet(args)
+
+    def test_unlisted_tuigreet_release_is_accepted_when_required_options_work(self):
+        args = ui.greeter_arguments((ROOT / 'config/system-ui/greeter.sh').read_bytes())
+        def tool(arguments, **kwargs):
+            if '--version' in arguments:
+                return subprocess.CompletedProcess(arguments, 0, 'tuigreet 99.0.0 (future-target)\nCopyright notice\n', '')
+            return subprocess.CompletedProcess(arguments, 0, '', '--time --width --greeting --theme --cmd\n')
+        failure = None
+        with patch.object(ui.subprocess, 'run', side_effect=tool):
+            try:
+                ui.validate_tuigreet(args)
+            except ValueError as error:
+                failure = str(error)
+        self.assertIsNone(failure, f'Capable release rejected by version: {failure}')
+
+    def test_tuigreet_banner_fix_still_rejects_missing_cli_options(self):
+        args = ui.greeter_arguments((ROOT / 'config/system-ui/greeter.sh').read_bytes())
+        def tool(arguments, **kwargs):
+            if '--version' in arguments:
+                return subprocess.CompletedProcess(arguments, 0, 'tuigreet 0.11.1 (x86_64-unknown-linux-gnu)\nCopyright notice\n', '')
+            return subprocess.CompletedProcess(arguments, 0, '', '--time --width --greeting --cmd\n')
+        with patch.object(ui.subprocess, 'run', side_effect=tool):
+            with self.assertRaisesRegex(ValueError, 'lacks required options'):
+                ui.validate_tuigreet(args)
+
 
 class LoginTransactionTests(unittest.TestCase):
     def setUp(self):
@@ -94,6 +181,7 @@ class LoginTransactionTests(unittest.TestCase):
         self.stack.enter_context(patch.object(ui, 'MANAGED', tuple(getattr(ui, name) for name in names[:6])))
         self.stack.enter_context(patch.object(ui, 'DATA', ROOT / 'config/system-ui'))
         self.stack.enter_context(patch.object(ui, 'safe'))  # production /etc boundary tested separately
+        self.stack.enter_context(patch.object(ui, 'validate_login'))  # native preflight tested separately
         self.stack.enter_context(patch.object(ui, 'plan_splash', return_value=None))
         self.stack.enter_context(patch.object(ui, 'service_changes', return_value=[]))
         self.command = self.stack.enter_context(patch.object(ui, 'run', side_effect=self.fake_run))

@@ -6,6 +6,7 @@ import fcntl
 import hashlib
 import json
 import os
+import pwd
 from pathlib import Path
 import re
 import shlex
@@ -548,10 +549,152 @@ def rollback_transaction(directory):
 
 
 
+def trusted(path, executable=False):
+    safe(path)
+    require(path.is_file(), f'Missing required file: {path}')
+    for item in (path, *path.parents):
+        info = item.stat()
+        require(info.st_uid == 0 and not info.st_mode & 0o022,
+                f'Unsafe ownership or permissions: {item}')
+    require(os.access(path, os.X_OK if executable else os.R_OK), f'Inaccessible file: {path}')
+    if executable:
+        require(path.stat().st_mode & 0o005 == 0o005, f'Executable is not readable/executable by users: {path}')
+
+
+
+def native_greetd(candidate):
+    """Probe file parsing before an invalid VT override, without daemon privileges.
+
+    This is deliberately not a pretend --check flag. A negative control detects
+    changed parser ordering. Run without root, a terminal, or inherited secrets.
+    """
+    help_text = run('/usr/bin/greetd', '--help', include_stderr=True)
+    require('--config' in help_text and '--vt' in help_text,
+            'Installed greetd lacks the config/VT capabilities needed for an isolated parser probe')
+    nobody = pwd.getpwnam('nobody')
+    require(nobody.pw_uid != 0 and nobody.pw_gid != 0, 'Parser probe requires an unprivileged nobody account')
+    with tempfile.TemporaryDirectory(prefix='pr-hypr-parser-') as name:
+        directory = Path(name)
+        directory.chmod(0o755)
+        path = directory / 'candidate.conf'
+        def probe(data):
+            path.write_bytes(data)
+            path.chmod(0o644)
+            result = subprocess.run(['/usr/bin/greetd', '--config', str(path), '--vt', 'pr-hypr-invalid-vt'],
+                                    stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=5,
+                                    user=nobody.pw_uid, group=nobody.pw_gid, extra_groups=[], cwd='/',
+                                    env={'PATH': '/usr/bin', 'HOME': '/', 'LC_ALL': 'C'})
+            return result.returncode == 1 and 'could not parse vt number:' in result.stderr
+        baseline = b'[terminal]\nvt = "next"\n[default_session]\ncommand = "/usr/bin/true"\nuser = "greeter"\n'
+        require(probe(baseline), 'Installed greetd does not expose a recognized safe parser boundary')
+        require(not probe(b'[default_session]\n'), 'greetd parser probe ordering changed; refusing activation')
+        require(probe(candidate), 'Installed greetd rejected candidate configuration; active login unchanged')
+    event('Validation: installed greetd parser accepted candidate (unprivileged, before VT initialization)')
+
+
+
+def validate_tuigreet(args):
+    help_text = run('/usr/bin/tuigreet', '--help', include_stderr=True)
+    options = (args[index] for index in (1, 2, 4, 6, 8))
+    require(all(re.search(r'(?<![\w-])' + re.escape(option) + r'(?![\w-])', help_text) for option in options),
+            'Installed tuigreet lacks required options')
+    # Use the real option parser in help mode; no greeter or PAM session starts.
+    run(*args, '--help')
+    event('Validation: installed tuigreet accepts required command-line capabilities')
+
+
+
+def validate_login(data):
+    event('Stage: validate login candidate')
+    run('pacman', '-Q', 'greetd', 'greetd-tuigreet', 'hyprland', 'python', 'systemd')
+    for executable in ('/usr/bin/greetd', '/usr/bin/tuigreet', '/usr/bin/Hyprland',
+                       '/usr/bin/sh', '/usr/bin/python3', '/usr/bin/systemctl',
+                       '/usr/bin/systemd-analyze', '/usr/bin/loginctl', '/usr/bin/journalctl', '/usr/bin/pacman'):
+        # Arch /usr/bin/sh may be a package-owned symlink; validate its target too.
+        trusted(Path(executable).resolve(), executable=True)
+    for filename in FILENAMES:
+        trusted(DATA / filename)
+    for path in (*MANAGED, CHECK_LINK, ALIAS, DEFAULT):
+        safe(path)
+        for parent in path.parents:
+            if parent.exists():
+                info = parent.stat()
+                require(info.st_uid == 0 and not info.st_mode & 0o022 and info.st_mode & 0o001,
+                        f'Unsafe or inaccessible login directory: {parent}')
+    require(pwd.getpwnam('greeter').pw_uid != 0, 'greeter must be unprivileged')
+    try:
+        import tomllib
+    except ImportError as error:
+        raise ValueError('System activation requires Python 3.11+ tomllib on Arch') from error
+    config = tomllib.loads(data[0].decode())
+    require(config == {'terminal': {'vt': 'next'}, 'default_session': {
+        'command': str(GREETER_SCRIPT), 'user': 'greeter'}}, 'Unexpected greetd candidate shape')
+    require(b"'''" not in data[0] and b'"""' not in data[0], 'greetd does not accept TOML multiline strings')
+    native_greetd(data[0])
+    args = greeter_arguments(data[2])
+    validate_tuigreet(args)
+    require('--config' in run('/usr/bin/Hyprland', '--help', include_stderr=True), 'Hyprland lacks --config')
+    sudo_user = os.environ.get('SUDO_USER')
+    require(sudo_user and sudo_user != 'root', 'Activate through sudo as the intended desktop user')
+    account = pwd.getpwnam(sudo_user)
+    require(account.pw_uid != 0, 'The intended desktop account must be unprivileged')
+    config_path = Path(account.pw_dir) / '.config/hypr/hyprland.lua'
+    require(config_path.is_file(), 'Deploy user Hyprland configuration before activation')
+    readable = subprocess.run(['/usr/bin/python3', '-I', '-c',
+                               'import os,sys; sys.exit(0 if os.access(sys.argv[1], os.R_OK) else 1)', str(config_path)],
+                              user=account.pw_uid, group=account.pw_gid,
+                              extra_groups=os.getgrouplist(sudo_user, account.pw_gid), cwd='/',
+                              env={'PATH': '/usr/bin', 'HOME': account.pw_dir, 'LC_ALL': 'C'},
+                              stdin=subprocess.DEVNULL, capture_output=True, timeout=5)
+    require(readable.returncode == 0, 'Authenticated user cannot read the intended Hyprland configuration')
+    with tempfile.TemporaryDirectory(prefix='pr-hypr-shell-') as name:
+        for index in (2, 3):
+            script = Path(name) / FILENAMES[index]
+            script.write_bytes(data[index])
+            run('/usr/bin/sh', '-n', str(script))
+    validate_units(data[1], zip(FILENAMES[4:], data[4:]))
+    event('Validation: TOML, launchers, packages, executables, user configuration and systemd passed')
+
+
+
+def validate_units(override, extra_units=()):
+    manager = Path('/usr/lib/systemd/system/greetd.service')
+    trusted(manager)
+    for base in ('/etc/systemd/system', '/run/systemd/system'):
+        require(not (Path(base) / 'greetd.service').exists()
+                and not (Path(base) / 'greetd.service').is_symlink(),
+                'Custom or masked greetd unit requires manual review before activation')
+    require('Alias=display-manager.service' in manager.read_text(), 'Missing standard display manager alias')
+    with tempfile.TemporaryDirectory(prefix='pr-hypr-unit-') as name:
+        directory = Path(name)
+        unit = directory / 'greetd.service'
+        unit.write_bytes(manager.read_bytes())
+        dropins = directory / 'greetd.service.d'
+        dropins.mkdir()
+        # Refuse competing ExecStart overrides before changing system files.
+        for base in ('/usr/lib/systemd/system', '/run/systemd/system', '/etc/systemd/system'):
+            for path in (Path(base) / 'greetd.service.d').glob('*.conf'):
+                if path == UNIT:
+                    continue
+                trusted(path)
+                require(not re.search(r'^\s*ExecStart\s*=', path.read_text(), re.M),
+                        f'Competing greetd ExecStart override: {path}')
+                (dropins / path.name).write_bytes(path.read_bytes())
+        if override is not None:
+            (dropins / UNIT.name).write_bytes(override)
+        units = [str(unit)]
+        for filename, value in extra_units:
+            path = directory / filename
+            path.write_bytes(value)
+            units.append(str(path))
+        run('systemd-analyze', 'verify', *units)
+
+
+
 def activate():
+    data = [(DATA / filename).read_bytes() for filename in FILENAMES]
+    validate_login(data)
     splash = plan_splash()
-    run('getent', 'passwd', 'greeter')
-    require('--config' in run('greetd', '--help'), 'Installed greetd does not support --config')
     manager = Path('/usr/lib/systemd/system/greetd.service')
     require(manager.is_file() and 'Alias=display-manager.service' in manager.read_text(),
             'Installed greetd service does not provide the standard display manager alias')
@@ -563,7 +706,6 @@ def activate():
             'The default systemd target is not a standard login target')
     graphical = Path('/usr/lib/systemd/system/graphical.target')
     require(graphical.is_file(), 'The standard graphical target is missing')
-    data = [(DATA / filename).read_bytes() for filename in FILENAMES]
     login_current = (default_unit == 'graphical.target'
                      and ALIAS.is_symlink() and ALIAS.resolve() == manager
                      and all(path.is_file() and path.read_bytes() == value for path, value in zip(MANAGED, data)))
