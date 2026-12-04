@@ -119,6 +119,7 @@ def validate_manifest(manifest):
             else:
                 need(name in ('hypr/hyprland.lua', 'hypr/profile.lua') or name.startswith('hypr/modules/') or name in (
                     'hypr/scripts/power-menu.sh', 'hypr/scripts/screenshot.sh', 'hypr/scripts/shortcuts.py',
+                    'hypr/scripts/app-launcher.py',
                     'hypr/scripts/session-layout.py',
                     'hypr/scripts/wallpaper.sh', 'hypr/scripts/terminal-greeting.sh', 'hypr/scripts/terminal-messages.txt',
                 ), 'User-local path is protected')
@@ -141,7 +142,7 @@ def structural(name, data):
     if name.endswith(('.ini', '.plymouth')):
         parser = configparser.ConfigParser(interpolation=None)
         parser.read_string(text)
-    if name in ('kitty/launch_wrapper.py', 'hypr/scripts/shortcuts.py', 'hypr/scripts/session-layout.py'):
+    if name in ('kitty/launch_wrapper.py', 'hypr/scripts/shortcuts.py', 'hypr/scripts/session-layout.py', 'hypr/scripts/app-launcher.py'):
         ast.parse(text, filename=name)
     if name.endswith('/greetd.toml'):
         try:
