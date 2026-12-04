@@ -1,0 +1,8 @@
+[Unit]
+Description=Verify PR-HYPR login transaction and recover once
+After=greetd.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I /usr/lib/pr-hypr/activate.py --boot-check
+TimeoutStartSec=180

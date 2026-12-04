@@ -381,7 +381,7 @@ def system_ui_bundle(enabled):
     if not enabled:
         return None
     filenames = ('greetd.toml', 'greetd.service.conf', 'pr-hypr-void.plymouth', 'watermark.png',
-                 'greeter.sh', 'session.sh')
+                 'greeter.sh', 'session.sh', 'pr-hypr-login-check.service', 'pr-hypr-login-check.timer')
     files = {name: (ROOT / 'config/system-ui' / name).read_bytes() for name in filenames}
     files['activate.py'] = (ROOT / 'scripts/lib/system_ui.py').read_bytes()
     hashes = [hashlib.sha256(data).hexdigest() for data in files.values()]

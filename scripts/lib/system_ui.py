@@ -31,15 +31,16 @@ GREETER = Path('/etc/greetd/pr-hypr.toml')
 UNIT = Path('/etc/systemd/system/greetd.service.d/80-pr-hypr.conf')
 DATA = Path('/usr/share/pr-hypr/system-ui')
 STATE = Path('/var/lib/pr-hypr/system-ui')
+GREETER_SCRIPT = Path('/etc/greetd/pr-hypr-greeter.sh')
+SESSION_SCRIPT = Path('/etc/greetd/pr-hypr-session.sh')
 CHECK_UNIT = Path('/etc/systemd/system/pr-hypr-login-check.service')
 CHECK_TIMER = Path('/etc/systemd/system/pr-hypr-login-check.timer')
 CHECK_LINK = Path('/etc/systemd/system/timers.target.wants/pr-hypr-login-check.timer')
+MANAGED = (GREETER, UNIT, GREETER_SCRIPT, SESSION_SCRIPT, CHECK_UNIT, CHECK_TIMER)
+FILENAMES = ('greetd.toml', 'greetd.service.conf', 'greeter.sh', 'session.sh',
+             'pr-hypr-login-check.service', 'pr-hypr-login-check.timer')
 RECOVERY = 'sudo /usr/bin/python3 -I /usr/lib/pr-hypr/activate.py'
 LOG_READY = False
-GREETER_SCRIPT = Path('/etc/greetd/pr-hypr-greeter.sh')
-SESSION_SCRIPT = Path('/etc/greetd/pr-hypr-session.sh')
-MANAGED = (GREETER, UNIT, GREETER_SCRIPT, SESSION_SCRIPT)
-FILENAMES = ('greetd.toml', 'greetd.service.conf', 'greeter.sh', 'session.sh')
 
 
 def require(condition, message):
@@ -54,6 +55,26 @@ def run(*arguments, include_stderr=False):
         event(f'Command failed: {arguments[0]} exit={result.returncode}; inspect the service journal for details')
         raise subprocess.CalledProcessError(result.returncode, arguments[0])
     return result.stdout + result.stderr if include_stderr else result.stdout
+
+
+def event(message):
+    line = datetime.now(timezone.utc).isoformat() + ' ' + message
+    try:
+        print(line, flush=True)
+    except BrokenPipeError:
+        pass  # An SSH disconnect must not interrupt file recovery.
+    if LOG_READY:
+        try:
+            fd = os.open(STATE / 'activation.log', os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+            with os.fdopen(fd, 'w') as stream:
+                stream.write(line + '\n')
+                stream.flush()
+                os.fsync(stream.fileno())
+        except OSError:
+            try:
+                print('WARNING: activation log could not be persisted; inspect the system journal. Recovery will continue.', flush=True)
+            except BrokenPipeError:
+                pass
 
 
 
@@ -336,6 +357,14 @@ def safe(path):
         require(not path.is_symlink() and (not path.exists() or path.is_file()), f'Unexpected system path: {path}')
 
 
+def file_hash(path):
+    digest = hashlib.sha256()
+    with path.open('rb') as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b''):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
 def backup(paths, services=()):
     directory = Path(tempfile.mkdtemp(prefix='backup-', dir=STATE))
     for path in paths:
@@ -479,77 +508,6 @@ def apply_splash(splash):
     atomic(splash.stamp, splash.theme_hash.encode(), 0o600)
 
 
-def greeter_arguments(data):
-    lines = [line for line in data.decode().splitlines() if line.startswith('exec ')]
-    require(len(lines) == 1, 'Expected one greeter exec command')
-    arguments = shlex.split(lines[0])[1:]
-    require(len(arguments) == 10 and arguments[0] == '/usr/bin/tuigreet'
-            and arguments[1:4] == ['--time', '--width', '64']
-            and arguments[4] == '--greeting' and arguments[6] == '--theme'
-            and arguments[8:] == ['--cmd', str(SESSION_SCRIPT)], 'Unsupported tuigreet arguments')
-    # Conservative portable Ratatui palette; --help alone does not validate colors.
-    components = {'container', 'border', 'text', 'greet', 'prompt', 'input', 'time', 'action', 'button', 'title'}
-    colors = set('black red green yellow blue magenta cyan gray darkgray lightred lightgreen lightyellow lightblue lightmagenta lightcyan white'.split())
-    for item in arguments[7].split(';'):
-        key, separator, color = item.partition('=')
-        require(separator and key in components and (color in colors or re.fullmatch(r'#[0-9a-fA-F]{6}', color)),
-                'Unsupported tuigreet theme component/color')
-    return arguments
-
-
-
-def event(message):
-    line = datetime.now(timezone.utc).isoformat() + ' ' + message
-    try:
-        print(line, flush=True)
-    except BrokenPipeError:
-        pass  # An SSH disconnect must not interrupt file recovery.
-    if LOG_READY:
-        try:
-            fd = os.open(STATE / 'activation.log', os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW, 0o600)
-            with os.fdopen(fd, 'w') as stream:
-                stream.write(line + '\n')
-                stream.flush()
-                os.fsync(stream.fileno())
-        except OSError:
-            try:
-                print('WARNING: activation log could not be persisted; inspect the system journal. Recovery will continue.', flush=True)
-            except BrokenPipeError:
-                pass
-
-
-
-def file_hash(path):
-    digest = hashlib.sha256()
-    with path.open('rb') as stream:
-        for chunk in iter(lambda: stream.read(1024 * 1024), b''):
-            digest.update(chunk)
-    return digest.hexdigest()
-
-
-
-def pointer_directory(pointer):
-    name = pointer.read_text()
-    require(re.fullmatch(r'backup-[a-zA-Z0-9_-]+', name), 'Invalid recovery point')
-    directory = STATE / name
-    require(directory.is_dir() and not directory.is_symlink(), 'Missing recovery point')
-    return directory
-
-
-
-def rollback_transaction(directory):
-    try:
-        restore(directory)
-        for marker in ('pending', 'awaiting-boot'):
-            (STATE / marker).unlink(missing_ok=True)
-        atomic(directory / 'rolled-back', b'Configuration restored; running graphical sessions preserved\n', 0o600)
-        event('Rollback completed; running display managers were not restarted')
-    except BaseException:
-        event('ROLLBACK FAILED. Keep this recovery point: ' + str(directory) + '. TTY: ' + RECOVERY + ' --rollback; or --minimal')
-        raise
-
-
-
 def trusted(path, executable=False):
     safe(path)
     require(path.is_file(), f'Missing required file: {path}')
@@ -560,7 +518,6 @@ def trusted(path, executable=False):
     require(os.access(path, os.X_OK if executable else os.R_OK), f'Inaccessible file: {path}')
     if executable:
         require(path.stat().st_mode & 0o005 == 0o005, f'Executable is not readable/executable by users: {path}')
-
 
 
 def native_greetd(candidate):
@@ -593,6 +550,23 @@ def native_greetd(candidate):
     event('Validation: installed greetd parser accepted candidate (unprivileged, before VT initialization)')
 
 
+def greeter_arguments(data):
+    lines = [line for line in data.decode().splitlines() if line.startswith('exec ')]
+    require(len(lines) == 1, 'Expected one greeter exec command')
+    arguments = shlex.split(lines[0])[1:]
+    require(len(arguments) == 10 and arguments[0] == '/usr/bin/tuigreet'
+            and arguments[1:4] == ['--time', '--width', '64']
+            and arguments[4] == '--greeting' and arguments[6] == '--theme'
+            and arguments[8:] == ['--cmd', str(SESSION_SCRIPT)], 'Unsupported tuigreet arguments')
+    # Conservative portable Ratatui palette; --help alone does not validate colors.
+    components = {'container', 'border', 'text', 'greet', 'prompt', 'input', 'time', 'action', 'button', 'title'}
+    colors = set('black red green yellow blue magenta cyan gray darkgray lightred lightgreen lightyellow lightblue lightmagenta lightcyan white'.split())
+    for item in arguments[7].split(';'):
+        key, separator, color = item.partition('=')
+        require(separator and key in components and (color in colors or re.fullmatch(r'#[0-9a-fA-F]{6}', color)),
+                'Unsupported tuigreet theme component/color')
+    return arguments
+
 
 def validate_tuigreet(args):
     help_text = run('/usr/bin/tuigreet', '--help', include_stderr=True)
@@ -602,7 +576,6 @@ def validate_tuigreet(args):
     # Use the real option parser in help mode; no greeter or PAM session starts.
     run(*args, '--help')
     event('Validation: installed tuigreet accepts required command-line capabilities')
-
 
 
 def validate_login(data):
@@ -657,7 +630,6 @@ def validate_login(data):
     event('Validation: TOML, launchers, packages, executables, user configuration and systemd passed')
 
 
-
 def validate_units(override, extra_units=()):
     manager = Path('/usr/lib/systemd/system/greetd.service')
     trusted(manager)
@@ -691,7 +663,6 @@ def validate_units(override, extra_units=()):
         run('systemd-analyze', 'verify', *units)
 
 
-
 def graphical_sessions():
     sessions = run('loginctl', 'list-sessions', '--no-legend', '--no-pager')
     for line in sessions.splitlines():
@@ -699,7 +670,6 @@ def graphical_sessions():
         if run('loginctl', 'show-session', session, '-p', 'Type', '--value').strip() in ('x11', 'wayland'):
             return True
     return False
-
 
 
 def login_health(samples=6, interval=3, since=None):
@@ -729,7 +699,6 @@ def login_health(samples=6, interval=3, since=None):
     event('Health: greetd and greeter/session remained available without restarts for the observation window')
 
 
-
 def greeter_alive():
     try:
         uid = pwd.getpwnam('greeter').pw_uid
@@ -743,6 +712,25 @@ def greeter_alive():
             continue
     return False
 
+
+def pointer_directory(pointer):
+    name = pointer.read_text()
+    require(re.fullmatch(r'backup-[a-zA-Z0-9_-]+', name), 'Invalid recovery point')
+    directory = STATE / name
+    require(directory.is_dir() and not directory.is_symlink(), 'Missing recovery point')
+    return directory
+
+
+def rollback_transaction(directory):
+    try:
+        restore(directory)
+        for marker in ('pending', 'awaiting-boot'):
+            (STATE / marker).unlink(missing_ok=True)
+        atomic(directory / 'rolled-back', b'Configuration restored; running graphical sessions preserved\n', 0o600)
+        event('Rollback completed; running display managers were not restarted')
+    except BaseException:
+        event('ROLLBACK FAILED. Keep this recovery point: ' + str(directory) + '. TTY: ' + RECOVERY + ' --rollback; or --minimal')
+        raise
 
 
 def minimal_login():
@@ -777,7 +765,6 @@ def minimal_login():
     event('Minimal login configured; from TTY with no graphical session: sudo systemctl reset-failed greetd; sudo systemctl restart greetd')
 
 
-
 def disable_login():
     vendor = Path('/etc/greetd/greetd.conf')
     if not vendor.is_file():
@@ -798,6 +785,60 @@ def disable_login():
     event('Project login override disabled; vendor configuration selected. Running sessions preserved.')
 
 
+def boot_check():
+    pending, awaiting = STATE / 'pending', STATE / 'awaiting-boot'
+    pointer = pending if pending.exists() else awaiting
+    if not pointer.exists():
+        return
+    directory = pointer_directory(pointer)
+    # Do not validate an old running service against newly installed files.
+    boot_id = Path('/proc/sys/kernel/random/boot_id').read_text()
+    if pointer == awaiting and (directory / 'boot-id').read_text() == boot_id:
+        event('Health deferred until next boot; current graphical session preserved')
+        return
+    attempted = directory / 'boot-attempted'
+    require(not attempted.exists(),
+            'Recovery already attempted once. TTY recovery required: ' + RECOVERY + ' --rollback or --minimal')
+    atomic(attempted, b'One bounded boot check/recovery attempt\n', 0o600)
+    try:
+        require(pointer != pending, 'Interrupted system activation')
+        login_health()
+        awaiting.unlink()
+        atomic(directory / 'healthy', b'Boot startup verified; authenticated desktop still requires manual review\n', 0o600)
+        event('Committed login transaction after boot health verification')
+        return
+    except (ValueError, OSError, subprocess.SubprocessError) as error:
+        event('Boot health failed: ' + str(error))
+    # A previous display manager can be restored without touching a logged-in user.
+    try:
+        has_graphics = graphical_sessions()
+    except (ValueError, OSError, subprocess.SubprocessError):
+        has_graphics = True
+        event('Session state unavailable; restore files and defer service activation for safety')
+    if not has_graphics and unit_status('is-active', 'greetd.service') in ('active', 'activating'):
+        run('systemctl', 'stop', 'greetd.service')
+    rollback_transaction(directory)
+    if has_graphics:
+        event('Restored files; graphical session active, so service activation deferred. ' + RECOVERY + ' --rollback')
+        return
+    if ALIAS.is_symlink():
+        try:
+            since = f'@{time.time():.6f}'
+            run('systemctl', 'reset-failed', ALIAS.resolve().name)
+            run('systemctl', 'start', ALIAS.resolve().name)
+            if ALIAS.resolve().name == 'greetd.service':
+                login_health(since=since)
+            elif unit_status('is-active', ALIAS.resolve().name) != 'active':
+                raise ValueError('Previous display manager failed')
+            return
+        except (ValueError, OSError, subprocess.SubprocessError):
+            event('Previous display manager did not recover; installing emergency login once')
+    minimal_login()
+    since = f'@{time.time():.6f}'
+    run('systemctl', 'reset-failed', 'greetd.service')
+    run('systemctl', 'start', 'greetd.service')
+    login_health(since=since)
+
 
 def activate():
     data = [(DATA / filename).read_bytes() for filename in FILENAMES]
@@ -806,7 +847,7 @@ def activate():
     manager = Path('/usr/lib/systemd/system/greetd.service')
     require(manager.is_file() and 'Alias=display-manager.service' in manager.read_text(),
             'Installed greetd service does not provide the standard display manager alias')
-    login_paths = [*MANAGED, ALIAS, DEFAULT]
+    login_paths = [*MANAGED, CHECK_LINK, ALIAS, DEFAULT]
     for path in login_paths:
         safe(path)
     default_unit = run('systemctl', 'get-default').strip()
@@ -816,14 +857,30 @@ def activate():
     require(graphical.is_file(), 'The standard graphical target is missing')
     login_current = (default_unit == 'graphical.target'
                      and ALIAS.is_symlink() and ALIAS.resolve() == manager
-                     and all(path.is_file() and path.read_bytes() == value for path, value in zip(MANAGED, data)))
+                     and CHECK_LINK.is_symlink() and CHECK_LINK.resolve() == CHECK_TIMER
+                     and all(path.is_file() and path.read_bytes() == value
+                             and path.stat().st_uid == 0
+                             and path.stat().st_mode & 0o777 == (0o755 if path in (GREETER_SCRIPT, SESSION_SCRIPT) else 0o644)
+                             for path, value in zip(MANAGED, data)))
+    if (STATE / 'awaiting-boot').exists():
+        require(login_current, 'Previous login change awaits boot verification; reboot or --rollback before replacing it')
+        event('Identical login deployment already awaits boot verification; recovery point retained')
+        return
     services = service_changes()
     if not splash and login_current and not services:
         print('VOID login and desktop services are already configured.')
         return
     selected = (splash.paths if splash else []) + (login_paths if not login_current else [])
+    event('Stage: back up system UI paths: ' + ', '.join(map(str, selected)))
     directory = backup(selected, services)
+    atomic(directory / 'boot-id', Path('/proc/sys/kernel/random/boot_id').read_bytes(), 0o600)
+    event('Recovery point: ' + str(directory))
     try:
+        if not login_current:
+            # Arm recovery before changing the boot or login configuration.
+            for index in (4, 5):
+                atomic(MANAGED[index], data[index])
+            set_unit_link(CHECK_LINK, CHECK_TIMER)
         if splash:
             try:
                 apply_splash(splash)
@@ -831,7 +888,7 @@ def activate():
                 restore(directory, only=splash.paths)
                 print(f'WARNING: Plymouth boot setup was rolled back: {error}', flush=True)
         if not login_current:
-            for path, value in zip(MANAGED, data):
+            for path, value in zip(MANAGED[:4], data[:4]):
                 atomic(path, value, 0o755 if path in (GREETER_SCRIPT, SESSION_SCRIPT) else 0o644)
             previous_manager = ALIAS.resolve() if ALIAS.is_symlink() else None
             set_unit_link(ALIAS, manager)
@@ -839,6 +896,10 @@ def activate():
                 run('systemctl', 'set-default', 'graphical.target')
             run('systemctl', 'daemon-reload')
             require(ALIAS.resolve() == manager, 'greetd was not selected')
+            effective = run('systemctl', 'show', 'greetd.service', '-p', 'ExecStart', '--value')
+            require('argv[]=/usr/bin/greetd --config /etc/greetd/pr-hypr.toml ;' in effective,
+                    'Effective greetd ExecStart differs from validated configuration')
+            run('systemd-analyze', 'verify', 'greetd.service', CHECK_UNIT.name, CHECK_TIMER.name)
             if previous_manager and previous_manager != manager:
                 previous = subprocess.run(['systemctl', 'is-enabled', previous_manager.name],
                                           capture_output=True, text=True)
@@ -849,12 +910,14 @@ def activate():
                 run('systemctl', 'enable', unit)
             if start:
                 run('systemctl', 'start', unit)
+        if not login_current:
+            atomic(STATE / 'awaiting-boot', directory.name.encode(), 0o600)
         atomic(STATE / 'latest', directory.name.encode(), 0o600)
     except BaseException:
         rollback_transaction(directory)
         raise
     (STATE / 'pending').unlink()
-    print('VOID system activation completed. Recovery point: ' + directory.name)
+    event('Files validated and applied. Login startup UNVERIFIED until next boot; recovery: ' + RECOVERY + ' --rollback')
 
 
 def main():
@@ -862,6 +925,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--rollback', action='store_true', help='Restore the pending or latest system UI change')
+    mode.add_argument('--boot-check', action='store_true', help='Bounded boot health check and recovery (timer)')
     mode.add_argument('--minimal', action='store_true', help='Configure emergency plain tuigreet login')
     mode.add_argument('--disable-login', action='store_true', help='Validate and select the vendor greetd configuration')
     args = parser.parse_args()
@@ -874,7 +938,9 @@ def main():
     with (STATE / 'lock').open('a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         pending = STATE / 'pending'
-        if args.minimal:
+        if args.boot_check:
+            boot_check()
+        elif args.minimal:
             minimal_login()
         elif args.disable_login:
             require(not pending.exists(), 'Recover interrupted activation with --rollback or --minimal first')

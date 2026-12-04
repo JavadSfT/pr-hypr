@@ -209,6 +209,48 @@ class LoginTransactionTests(unittest.TestCase):
         self.assertFalse(any(c.args[:2] in (('systemctl', 'restart'), ('systemctl', 'stop'), ('systemctl', 'start'))
                              for c in self.command.call_args_list))
 
+    def test_fresh_arch_files_modes_and_next_boot_journal(self):
+        ui.activate()
+        self.assertTrue(ui.GREETER.exists())
+        self.assertEqual(ui.GREETER_SCRIPT.stat().st_mode & 0o777, 0o755)
+        self.assertEqual(ui.SESSION_SCRIPT.stat().st_mode & 0o777, 0o755)
+        self.assertTrue((self.state / 'awaiting-boot').is_file())
+        self.assertFalse((self.state / 'pending').exists())
+        self.assert_no_restart()
+
+    def test_existing_installation_failure_rolls_back_mode_owner_and_alias(self):
+        ui.GREETER.write_text('working before')
+        ui.GREETER.chmod(0o640)
+        ui.ALIAS.symlink_to('/usr/lib/systemd/system/other.service')
+        old = ui.GREETER.stat()
+        self.command.side_effect = lambda *a: (_ for _ in ()).throw(ValueError('daemon reload failed')) if a[:2] == ('systemd-analyze', 'verify') else self.fake_run(*a)
+        with self.assertRaisesRegex(ValueError, 'daemon reload'):
+            ui.activate()
+        self.assertEqual(ui.GREETER.read_text(), 'working before')
+        self.assertEqual(ui.GREETER.stat().st_mode & 0o777, 0o640)
+        self.assertEqual((ui.GREETER.stat().st_uid, ui.GREETER.stat().st_gid), (old.st_uid, old.st_gid))
+        self.assertEqual(os.readlink(ui.ALIAS), '/usr/lib/systemd/system/other.service')
+        self.assertFalse((self.state / 'pending').exists())
+        self.assertFalse(ui.GREETER_SCRIPT.exists())
+        self.assert_no_restart()
+
+    def test_repeated_awaiting_deployment_does_not_replace_backup(self):
+        ui.activate()
+        before = (self.state / 'awaiting-boot').read_text()
+        self.command.side_effect = lambda *a: 'graphical.target\n' if a == ('systemctl', 'get-default') else self.fake_run(*a)
+        stat = Path.stat
+        def root_owned(path, *args, **kw):
+            info = stat(path, *args, **kw)
+            if path in ui.MANAGED:
+                fields = list(info)
+                fields[4] = 0
+                return os.stat_result(fields)
+            return info
+        with patch.object(Path, 'stat', root_owned):
+            ui.activate()
+        self.assertEqual((self.state / 'awaiting-boot').read_text(), before)
+        self.assertEqual(len(list(self.state.glob('backup-*'))), 1)
+
     def test_interrupted_apply_and_rollback_retry(self):
         ui.GREETER.write_text('old')
         directory = ui.backup([ui.GREETER, ui.UNIT])
@@ -235,6 +277,52 @@ class LoginTransactionTests(unittest.TestCase):
         self.command.side_effect = [good] * 3 + ['']
         with patch.object(ui.time, 'sleep'):
             ui.login_health(samples=3)
+
+    def boot_journal(self):
+        directory = ui.backup([ui.GREETER, ui.UNIT])
+        ui.atomic(directory / 'boot-id', b'previous-boot', 0o600)
+        ui.atomic(self.state / 'awaiting-boot', directory.name.encode(), 0o600)
+        (self.state / 'pending').unlink()
+        return directory
+
+    def test_boot_success_commits_and_is_idempotent(self):
+        directory = self.boot_journal()
+        with patch.object(ui, 'login_health') as health:
+            ui.boot_check()
+            ui.boot_check()
+        health.assert_called_once()
+        self.assertTrue((directory / 'healthy').exists())
+        self.assertFalse((self.state / 'awaiting-boot').exists())
+
+    def test_boot_failure_with_graphical_session_restores_without_restart(self):
+        ui.GREETER.write_text('known previous')
+        directory = self.boot_journal()
+        ui.GREETER.write_text('bad')
+        with patch.object(ui, 'login_health', side_effect=ValueError('start-limit-hit')), \
+                patch.object(ui, 'graphical_sessions', return_value=True):
+            ui.boot_check()
+        self.assertEqual(ui.GREETER.read_text(), 'known previous')
+        self.assertTrue((directory / 'rolled-back').exists())
+        self.assert_no_restart()
+
+    def test_boot_failure_without_backup_selection_uses_minimal_once(self):
+        directory = self.boot_journal()
+        with patch.object(ui, 'login_health', side_effect=[ValueError('parse error'), None]), \
+                patch.object(ui, 'graphical_sessions', return_value=False), \
+                patch.object(ui, 'unit_status', return_value='failed'), patch.object(ui, 'minimal_login') as minimal:
+            ui.boot_check()
+        minimal.assert_called_once()
+        self.assertTrue((directory / 'boot-attempted').exists())
+
+    def test_pending_boot_recovers_instead_of_checking_half_applied_files(self):
+        ui.GREETER.write_text('old')
+        directory = ui.backup([ui.GREETER])
+        ui.GREETER.write_text('half applied')
+        with patch.object(ui, 'graphical_sessions', return_value=True), patch.object(ui, 'login_health') as health:
+            ui.boot_check()
+        health.assert_not_called()
+        self.assertEqual(ui.GREETER.read_text(), 'old')
+        self.assertTrue((directory / 'rolled-back').exists())
 
     def test_corrupt_backup_stops_before_any_restore_write(self):
         ui.GREETER.write_text('old')
@@ -281,6 +369,34 @@ class LoginTransactionTests(unittest.TestCase):
         self.command.side_effect = [good, 'unable to read default_session.command: configuration error']
         with self.assertRaisesRegex(ValueError, 'journal contains'):
             ui.login_health(samples=1)
+
+    def test_unknown_session_state_does_not_prevent_file_recovery(self):
+        ui.GREETER.write_text('old')
+        self.boot_journal()
+        ui.GREETER.write_text('bad')
+        with patch.object(ui, 'login_health', side_effect=ValueError('failed')), \
+                patch.object(ui, 'graphical_sessions', side_effect=OSError('loginctl unavailable')):
+            ui.boot_check()
+        self.assertEqual(ui.GREETER.read_text(), 'old')
+        self.assert_no_restart()
+
+    def test_same_boot_health_is_deferred(self):
+        directory = self.boot_journal()
+        ui.atomic(directory / 'boot-id', Path('/proc/sys/kernel/random/boot_id').read_bytes(), 0o600)
+        with patch.object(ui, 'login_health') as health:
+            ui.boot_check()
+        health.assert_not_called()
+        self.assertTrue((self.state / 'awaiting-boot').exists())
+
+    def test_interrupted_guard_requires_manual_recovery_without_looping(self):
+        directory = self.boot_journal()
+        ui.atomic(directory / 'boot-attempted', b'previous attempt', 0o600)
+        with patch.object(ui, 'login_health') as health:
+            with self.assertRaisesRegex(ValueError, 'already attempted once'):
+                ui.boot_check()
+        health.assert_not_called()
+        self.assertTrue((self.state / 'awaiting-boot').exists())
+        self.assert_no_restart()
 
 
 if __name__ == '__main__':

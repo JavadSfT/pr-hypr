@@ -1,0 +1,10 @@
+[Unit]
+Description=Check PR-HYPR login after boot
+
+[Timer]
+OnBootSec=45s
+AccuracySec=1s
+Unit=pr-hypr-login-check.service
+
+[Install]
+WantedBy=timers.target

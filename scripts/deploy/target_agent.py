@@ -106,7 +106,8 @@ def validate_manifest(manifest):
         if component == 'system-ui':
             need(name in ('pr-hypr/system-ui/greetd.toml', 'pr-hypr/system-ui/pr-hypr-void.plymouth',
                           'pr-hypr/system-ui/watermark.png', 'pr-hypr/system-ui/greetd.service.conf',
-                          'pr-hypr/system-ui/greeter.sh', 'pr-hypr/system-ui/session.sh'),
+                          'pr-hypr/system-ui/greeter.sh', 'pr-hypr/system-ui/session.sh',
+                          'pr-hypr/system-ui/pr-hypr-login-check.service', 'pr-hypr/system-ui/pr-hypr-login-check.timer'),
                  'Unapproved system UI staging path')
         if name.startswith('hypr/'):
             if component == 'hyprlock':

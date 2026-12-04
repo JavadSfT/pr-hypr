@@ -5,7 +5,7 @@ pkgdesc='PR-HYPR VOID Plymouth theme and greetd configuration examples'
 arch=('any')
 license=('GPL-2.0-or-later' 'LicenseRef-PR-HYPR-Local')
 depends=('plymouth' 'greetd' 'greetd-tuigreet' 'python>=3.11')
-source=('greetd.toml' 'greetd.service.conf' 'pr-hypr-void.plymouth' 'watermark.png' 'greeter.sh' 'session.sh' 'activate.py')
+source=('greetd.toml' 'greetd.service.conf' 'pr-hypr-void.plymouth' 'watermark.png' 'greeter.sh' 'session.sh' 'pr-hypr-login-check.service' 'pr-hypr-login-check.timer' 'activate.py')
 # Content hashes are appended by the provisioning tool.
 
 package() {
@@ -21,5 +21,5 @@ package() {
     done
     install -m 0644 "${srcdir}/pr-hypr-void.plymouth" "${srcdir}/watermark.png" "${theme}/"
     install -m 0644 "${srcdir}/greetd.toml" "${srcdir}/greetd.service.conf" "${examples}/"
-    install -m 0644 "${srcdir}/greeter.sh" "${srcdir}/session.sh" "${examples}/"
+    install -m 0644 "${srcdir}/greeter.sh" "${srcdir}/session.sh" "${srcdir}/pr-hypr-login-check.service" "${srcdir}/pr-hypr-login-check.timer" "${examples}/"
 }
