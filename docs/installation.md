@@ -1,6 +1,6 @@
 # Arch bootstrap and production installation
 
-Package commands require explicit approval and an interactive Pacman confirmation. The user-config transaction is confined to the normal user’s configuration directory. See [system UI](system-ui.md) for automatic guest activation and recovery. Prepare an already installed Arch machine and log in as a normal user with existing sudo access. Never use root SSH login.
+Package commands require explicit upgrade approval. Regular installation keeps interactive confirmations unless `--yes` is selected; full `make dev` startup selects automatic package confirmation. The user-config transaction is confined to the normal user’s configuration directory. See [system UI](system-ui.md) for automatic guest activation and recovery. Prepare an already installed Arch machine and log in as a normal user with existing sudo access. Never use root SSH login.
 
 ```bash
 # Arch, explicit full upgrade and bootstrap dependencies:
@@ -44,7 +44,7 @@ Copy this repository to the Arch machine through your own reviewed Git/rsync wor
 ./install.sh --profile workstation --approve-upgrade
 ```
 
-The install path uses the same backup journal, file ownership, validation and reload worker as remote deployment. Re-execution is safe. Unsupported OS and root execution are rejected for real installation; dry-run works on Ubuntu and never creates config/state. `--approve-upgrade` authorizes a full upgrade, while Pacman still asks for confirmation. No `--noconfirm`, `-Sy` only, forced conflict resolution or disabled signatures are used. Existing packages use `--needed`. The installer queries selected packages before execution; network/repository/package failures stop with nonzero status. After failure inspect Pacman's actual completed work and rerun a complete upgrade; there is no package downgrade rollback. A full system upgrade may update dependencies independently of this framework's version range, so review Pacman output and compatibility before accepting.
+The install path uses the same backup journal, file ownership, validation and reload worker as remote deployment. Re-execution is safe. Unsupported OS and root execution are rejected for real installation; dry-run works on Ubuntu and never creates config/state. `--approve-upgrade` authorizes a full upgrade. Add `--yes` to automatically confirm Pacman/makepkg operations and skip AUR review prompts; full development startup selects this mode automatically. No partial `-Sy` upgrades, forced conflict resolution or disabled signatures are used. Existing packages use `--needed`. The installer queries selected packages before execution; network/repository/package failures stop with nonzero status. After failure inspect Pacman's actual completed work and rerun a complete upgrade; there is no package downgrade rollback. A full system upgrade may update dependencies independently of this framework's version range, so review Pacman output and compatibility before accepting.
 
 Optional apps/developer tools:
 
@@ -81,6 +81,24 @@ Review old `hyprland.conf` separately; the framework refuses to install over an 
 
 ## Install from the development host
 
-The target needs Arch with working SSH access and sudo for the normal target user. Development startup installs Python and rsync when needed. Run `make dev` to install the profile's official packages, Chrome, Spotify and VS Code, and the VOID system UI. The command uses an existing `paru` or `yay` helper, or prepares `yay-bin` for review and installation as the normal user. Pacman and AUR review prompts use the interactive terminal.
+The target needs Arch with working SSH access and sudo for the normal target user. Development startup installs Python and rsync when needed. Run `make dev` to install the profile's official packages, Chrome, Spotify and VS Code, and the VOID system UI. The command uses an existing `paru` or `yay` helper, or prepares `yay-bin` as the normal user. Full development startup automatically confirms package installation and skips AUR review/pager prompts. This includes third-party build scripts; use the regular interactive provisioning path when manual review is required.
 
 `make dev DEV_FLAGS=--dry-run` previews the plan without an SSH connection. The [system UI guide](system-ui.md) describes supported boot layouts and recovery.
+
+For local `--with-system-ui` installation, activate the installed login configuration separately after user configuration deployment: `sudo /usr/bin/python3 -I /usr/lib/pr-hypr/activate.py`. Full remote `make dev` already runs this step. Activation preserves running graphical sessions and reports login startup as unverified until the next boot. Review [login validation, rollback and TTY recovery](greetd-deployment.md) before rebooting; this guide also covers the greetd multiline-string compatibility fix and the disposable VM test procedure.
+
+## Automatic confirmation and sudo authentication
+
+`make dev` uses automatic package confirmation by default. Local installation can select it explicitly:
+
+```bash
+./install.sh --profile vm --approve-upgrade --yes
+```
+
+This uses native Pacman `--noconfirm` flags and the helper's supported noninteractive review options; no answers are piped into sudo. Automatic local/helper builds run unprivileged `makepkg` without `--install` or `--syncdeps`, then validate its listed artifacts and install them with explicit `sudo -n pacman -U`. This avoids makepkg implementations that invalidate cached sudo authorization before installation. Missing build dependencies fail cleanly; the declared build tooling is provisioned first. Signature checks and full-upgrade requirements remain enforced. Repository/package conflicts or missing signing keys may still fail cleanly rather than being bypassed.
+
+The requested primary archive must exist as a regular file. `makepkg --packagelist` can also predict a debug archive when no debug symbols were produced; that unbuilt optional archive is reported and skipped. An existing debug archive is installed alongside the primary package. Relative list entries are interpreted from the build directory. Missing primary archives, symlinks and unexpected package names abort before Pacman installation; unrelated archives are never selected by a wildcard.
+
+For full remote startup, package installation and system UI activation run on the same SSH TTY. Sudo authenticates once under the standard per-terminal caching policy; its ticket is refreshed noninteractively during long builds and managed sync, then invalidated before the watcher starts. Sync still uses the normal staged manifest/backup worker as the normal user. If sync fails, the activation continuation is never sent. A private temporary continuation directory is removed on normal completion, failure or handled termination; the remote wait is bounded to ten minutes. An interrupted SSH connection means unknown outcome and must be inspected before retrying.
+
+No passwords are stored or read by the framework, and no sudoers/NOPASSWD policy is installed. SSH authentication remains separate from sudo authentication. Custom sudoers policies that prohibit caching or bind tickets to parent processes can prevent reuse; direct automatic-mode privileged commands fail noninteractively rather than requesting another password. Third-party helper/build behavior still depends on that policy. The Python-missing bootstrap keeps the same TTY ticket until Python provisioning takes over.

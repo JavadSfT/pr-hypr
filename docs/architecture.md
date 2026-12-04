@@ -6,7 +6,7 @@ A component registry defines source, destination, dependencies, validator, reloa
 
 ## Development startup
 
-`make dev` uses an interactive SSH connection to ensure the selected guest's official, AUR and VOID system UI packages. It applies the normal user deployment and runs the root-owned activation program installed by the VOID package before starting the watcher. System activation uses a separate root-only recovery journal; the watcher and regular sync keep their original user-level ownership boundary.
+`make dev` uses an interactive SSH connection to ensure the selected guest's official, AUR and VOID system UI packages. It applies the normal user deployment and runs the root-owned activation program installed by the VOID package before starting the watcher. Full startup keeps provisioning and activation on one SSH TTY with a temporary refreshed sudo ticket. A readiness message lets the host run its existing managed sync before a private continuation file authorizes the fixed activation command; failed sync sends no continuation. The ticket is invalidated before watch mode. System activation uses a separate root-only recovery journal and flock; the watcher and regular sync keep their original user-level ownership boundary. Login candidates pass the installed greetd parser before writes. The guard timer is armed before boot/login edits; successful file application awaits a bounded next-boot startup check before login health is committed. Failure restores preimages, mode/ownership and original systemd selection without restarting existing graphical sessions. See [login transaction details and recovery](greetd-deployment.md).
 
 ## Transaction boundaries
 

@@ -28,7 +28,7 @@ Keep connection settings in the ignored `.env`. See [configuration](docs/configu
 
 ```bash
 make deploy   # Apply once with interactive SSH
-make dev      # Provision the guest, activate VOID, and watch
+make dev      # Auto-confirm packages, activate VOID, and watch
 make display  # Inspect the guest resolution and available modes
 ```
 
@@ -84,7 +84,7 @@ make help
 
 Managed deployments retain preimages and a recovery journal. Read [troubleshooting](docs/troubleshooting.md) for SSH/TTY restoration, [security](docs/security.md) for ownership boundaries, and [compatibility](docs/compatibility.md) for verified versions and remaining limits. Manual remote commands use standard SSH authentication; key-based access can be configured through the installation guide.
 
-The installer supports VM/workstation profiles, dry-run, configuration-only installation and explicitly approved package upgrades. AUR packages are optional and require review.
+The installer supports VM/workstation profiles, dry-run, configuration-only installation and explicitly approved package upgrades. AUR packages are optional in regular installation. Full `make dev` automatically confirms its selected packages, including AUR builds; see [installation](docs/installation.md) for confirmation and sudo behavior.
 
 ## License
 
