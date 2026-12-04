@@ -9,6 +9,7 @@
 | Missing rsync | `make doctor` identifies host absence. On target explicitly `sudo pacman -Syu --needed rsync`; host `sudo apt install rsync`. |
 | No graphical session | Deploy files safely, start Hyprland in the console, inspect `make status`, then `make reload`. Skipped reload is not graphical success. |
 | Multiple compositors | Run `hyprctl -j instances` locally on target and set the exact INSTANCE in ignored target config. Do not choose the first entry blindly. |
+| Desktop layout absent after reboot | Confirm a layout snapshot was saved. Use Super+Shift+F1 before the first reboot after a live deployment. Automatic recovery runs on the managed Hyprland startup with one active instance and an empty desktop. See [desktop layout recovery](configuration.md#desktop-layout-after-a-reboot). |
 | Invalid Hyprland configuration | Inspect staging failure or runtime `configerrors` through `make logs`. Check version range and explicit Lua entrypoint; use rollback for an applied failure. User local.lua errors must be fixed by its owner. |
 | Waybar does not reload | Signals target only processes with the selected instance/display. A bar started outside that context must be restarted manually in the correct session. Inspect `waybar --log-level debug` manually; JSON acceptance does not certify CSS/modules. |
 | Black screen | Switch to a TTY with Ctrl+Alt+F3 or use SSH. Preserve diagnostics, restore a backup, inspect target version and VM 3D support. Do not change GPU settings without evidence. |

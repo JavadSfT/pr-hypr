@@ -10,7 +10,7 @@ I develop this project with AI assistance. At this stage, it is a personal proje
 
 ## Desktop
 
-- Floating Waybar panel with persistent workspaces, clock, system metrics, audio, network, tray and session controls.
+- Floating Waybar status panel with persistent workspaces, clock, system metrics, audio, network and tray.
 - Original architectural wallpaper, coordinated launcher, notifications, terminal palette and lock screen.
 - Shared semantic theme tokens; component-specific output is generated deterministically.
 - Conservative VM profile and a separate workstation profile with subtle compositor effects.
@@ -59,18 +59,26 @@ Preview VOID offline with `make preview`. The [system UI guide](docs/system-ui.m
 |---|---|
 | Super+Return | Kitty with Arch Fastfetch and an interactive shell |
 | Super+V | Vim in Kitty |
+| Super+Shift+V | VS Code with the VOID theme |
 | Super+Shift+Return | Arch system overview in Kitty (Fastfetch) |
 | Super+D / Super+Space | Application launcher |
+| Super+F1 | Search the active keyboard shortcuts |
+| Super+Shift+F1 | Save the desktop layout for the next login |
 | Super+E | File manager |
 | Super+Q | Close focused window |
 | Super+Arrow / Super+Shift+Arrow | Focus / move the active window |
+| Super+Ctrl+Arrow / Super+Alt+Arrow | Resize / nudge a floating window |
 | Super+F / Super+T | Fullscreen / toggle floating |
 | Super+S / Super+Shift+S | Open the VOID scratchpad / send a window to it |
-| Super+1–9 | Select workspace |
-| Super+Shift+1–9 | Move focused window |
-| Super+Escape | Session and power menu |
+| Super+1–0 | Select workspace 1–10 |
+| Super+Shift+1–0 / Super+Ctrl+1–0 | Move focused window with / without following |
+| Super+Tab | Return to the previous workspace on this monitor |
+| Super+Page Up / Page Down | Cycle workspaces on this monitor |
+| Super+Escape | Session and power menu, including Hibernate |
 | Super+L | Lock explicitly |
-| Print | Save and copy a screenshot |
+| Print or Super+Shift+P | Save and copy a screenshot |
+
+See [keyboard controls](docs/configuration.md#keyboard-controls) for the full map, [VS Code](docs/configuration.md#vs-code) for the themed launcher, and [desktop layout recovery](docs/configuration.md#desktop-layout-after-a-reboot) for reboot and Hibernate behavior.
 
 ## Validation and recovery
 

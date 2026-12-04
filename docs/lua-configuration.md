@@ -9,6 +9,8 @@ The project contains two kinds of Lua configuration:
 | `config/hypridle/hypridle.lua` | `config/hypridle/hypridle.conf` | Hypridle's native Hyprlang parser |
 | `config/hyprlock/hyprlock.lua` | `config/hyprlock/hyprlock.conf` | Hyprlock's native Hyprlang parser |
 
+`config/hypr/hyprland.lua` is the Arch entrypoint and defines load order. Under `config/hypr/modules/`, `monitors.lua` handles outputs, `general.lua` sets the Dwindle layout, `windows.lua` defines window and layer rules, `workspaces.lua` contains workspace policy and navigation, and `keybindings.lua` contains desktop and window commands. The selected profile configures animation and any target-specific display mode. The framework loads the user-owned `~/.config/hypr/local.lua` last. Waybar displays workspace state, and Hyprland handles navigation from the keyboard.
+
 The latter three Lua files are real framework configuration source functions, not native daemon entrypoints. Each returns a function receiving the semantic theme table and producing native configuration text. Hyprlock uses `theme.background`, `surface`, `border` and `foreground` to keep visual tokens centralized. The shared renderer is `scripts/lib/render-component.lua`. Existing desktop policy is preserved: no selected wallpaper, no idle listeners/autostart, and no automatic screen lock.
 
 Edit the Lua sources rather than generated `.conf` files. On Ubuntu, explicitly install the interpreter if needed:
