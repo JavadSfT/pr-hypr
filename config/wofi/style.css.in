@@ -1,5 +1,11 @@
 * { font-family: "@font_family@", monospace; font-size: @font_size@pt; }
-window { background: alpha(@background@, @opacity@); color: @foreground@; border: 1px solid @active_border@; border-radius: @corner_radius@px; }
+window {
+    background: linear-gradient(to bottom, alpha(@elevated_surface@, @glass_opacity@), alpha(@background@, @glass_opacity@));
+    color: @foreground@;
+    border: 1px solid alpha(@foreground@, 0.19);
+    border-top-color: alpha(@secondary_accent@, 0.52);
+    border-radius: @corner_radius@px;
+}
 #outer-box { padding: 18px; }
 #input { background: @surface@; color: @foreground@; border: 1px solid @border@; border-radius: @corner_radius@px; padding: 12px 14px; margin-bottom: 14px; box-shadow: none; }
 #scroll { border: none; }

@@ -110,7 +110,7 @@ def generated(root=ROOT, render_lua=False):
     tokens = theme_tokens(root, name)
     values = {k: str(v) for k, v in tokens.items()}
     values.update({k + '_hex': tokens[k][1:] for k in COLORS})
-    values['opacity_hex'] = f"{round(tokens['opacity'] * 255):02x}"
+    values['glass_opacity_hex'] = f"{round(tokens['glass_opacity'] * 255):02x}"
     messages = message_catalog(root, name)
     values.update(native_messages(messages))
     values['login_message_shell'] = shlex.quote(values['login_message'])

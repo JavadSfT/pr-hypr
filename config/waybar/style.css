@@ -9,23 +9,21 @@ window#waybar { background: transparent; color: #d1cdc7; }
 window#waybar .modules-left,
 window#waybar .modules-center,
 window#waybar .modules-right {
-    background: linear-gradient(to bottom, alpha(#0d0d0d, 0.94), alpha(#050505, 0.94));
-    border: 1px solid #282828;
-    border-top-color: #282828;
-    border-radius: 4px;
+    background: linear-gradient(to bottom, alpha(#1a1a1a, 0.84), alpha(#050505, 0.84));
+    border: 1px solid alpha(#d1cdc7, 0.19);
+    border-top-color: alpha(#d4656d, 0.42);
+    border-radius: 8px;
     margin: 4px 5px;
     padding: 3px 10px;
 }
-tooltip { background: #0d0d0d; border: 1px solid #282828; border-radius: 4px; }
+tooltip { background: #0d0d0d; border: 1px solid #282828; border-radius: 8px; }
 tooltip label { color: #d1cdc7; padding: 8px; }
-#custom-brand { color: #b83a42; font-weight: bold; letter-spacing: 1px; padding: 0 14px 0 8px; }
+#custom-brand { color: #d4656d; font-weight: bold; letter-spacing: 1px; padding: 0 14px 0 8px; }
 #workspaces { padding: 0 3px; }
-#workspaces button { color: #969696; padding: 0 7px; margin: 2px 1px; border-radius: 4px; border-bottom: 1px solid transparent; }
+#workspaces button { color: #969696; padding: 0 7px; margin: 2px 1px; border-radius: 8px; border-bottom: 1px solid transparent; }
 #workspaces button.active { color: #d1cdc7; background: #1a1a1a; border-bottom-color: #b83a42; }
-#workspaces button:hover { color: #d1cdc7; background: #1a1a1a; box-shadow: none; }
 #workspaces button.urgent { color: #f08c96; }
 #clock { font-size: 16px; font-weight: bold; letter-spacing: 2px; padding: 0 16px; }
 #cpu, #memory, #disk, #network, #pulseaudio { color: #969696; padding: 0 8px; }
 #network.disconnected, #pulseaudio.muted { color: #f08c96; }
 #tray { padding: 0 10px; }
-#custom-power { color: #b83a42; font-size: 20px; padding: 0 10px; border-left: 1px solid #282828; }

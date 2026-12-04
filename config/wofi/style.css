@@ -1,9 +1,15 @@
 * { font-family: "Noto Sans Mono", monospace; font-size: 11pt; }
-window { background: alpha(#050505, 0.94); color: #d1cdc7; border: 1px solid #8b1a24; border-radius: 4px; }
+window {
+    background: linear-gradient(to bottom, alpha(#1a1a1a, 0.84), alpha(#050505, 0.84));
+    color: #d1cdc7;
+    border: 1px solid alpha(#d1cdc7, 0.19);
+    border-top-color: alpha(#d4656d, 0.52);
+    border-radius: 8px;
+}
 #outer-box { padding: 18px; }
-#input { background: #0d0d0d; color: #d1cdc7; border: 1px solid #282828; border-radius: 4px; padding: 12px 14px; margin-bottom: 14px; box-shadow: none; }
+#input { background: #0d0d0d; color: #d1cdc7; border: 1px solid #282828; border-radius: 8px; padding: 12px 14px; margin-bottom: 14px; box-shadow: none; }
 #scroll { border: none; }
-#entry { padding: 10px 12px; margin: 2px 0; border-radius: 4px; }
+#entry { padding: 10px 12px; margin: 2px 0; border-radius: 8px; }
 #entry:selected { background: #1a1a1a; border-left: 3px solid #b83a42; }
 #text { color: #969696; margin-left: 10px; }
 #text:selected { color: #d1cdc7; }

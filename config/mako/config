@@ -1,8 +1,8 @@
-background-color=#0d0d0df0
+background-color=#0d0d0dd6
 text-color=#d1cdc7
 border-color=#b83a42
-border-size=2
-border-radius=4
+border-size=1
+border-radius=8
 font=Noto Sans Mono 11
 width=340
 height=160

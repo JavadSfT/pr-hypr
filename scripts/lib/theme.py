@@ -27,13 +27,14 @@ def read_object(path):
 
 def theme_tokens(root, name):
     tokens = read_object(theme_directory(root, name) / 'theme.conf')
-    if set(tokens) != set(COLORS) | {'opacity', 'corner_radius', 'font_family', 'font_size'}:
+    if set(tokens) != set(COLORS) | {'opacity', 'glass_opacity', 'corner_radius', 'font_family', 'font_size'}:
         raise ValueError('Theme token set mismatch')
     for key in COLORS:
         if not isinstance(tokens[key], str) or not re.fullmatch(r'#[0-9a-fA-F]{6}', tokens[key]):
             raise ValueError(f'Invalid color: {key}')
-    if type(tokens['opacity']) not in (int, float) or not 0 < tokens['opacity'] <= 1:
-        raise ValueError('Invalid opacity')
+    for key in ('opacity', 'glass_opacity'):
+        if type(tokens[key]) not in (int, float) or not 0 < tokens[key] <= 1:
+            raise ValueError(f'Invalid {key}')
     if type(tokens['corner_radius']) is not int or not 0 <= tokens['corner_radius'] <= 30:
         raise ValueError('Invalid radius')
     if type(tokens['font_size']) is not int or not 6 <= tokens['font_size'] <= 40:

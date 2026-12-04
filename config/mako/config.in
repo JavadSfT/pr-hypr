@@ -1,7 +1,7 @@
-background-color=@surface@@opacity_hex@
+background-color=@surface@@glass_opacity_hex@
 text-color=@foreground@
 border-color=@primary_accent@
-border-size=2
+border-size=1
 border-radius=@corner_radius@
 font=@font_family@ @font_size@
 width=340
